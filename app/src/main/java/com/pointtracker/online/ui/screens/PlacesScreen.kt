@@ -1,5 +1,6 @@
 package com.pointtracker.online.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,7 +110,13 @@ fun PlacesScreen(state: UiState, vm: AppViewModel) {
                 items(filtered, key = { it.id }) { place ->
                     val distance = pointA?.let { Geo.distanceMeters(it.lat, it.lon, place.lat, place.lon) }
                     SectionCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { vm.setPointBFromPlace(place) }
+                                .testTag("place-row-" + place.id)
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     place.name,

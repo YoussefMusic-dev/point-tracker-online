@@ -14,8 +14,19 @@ no API key, no billing.
 
 - **Point A** is the live GPS position, with accuracy in metres, satellites and provider from the
   phone itself. It can be frozen on purpose for a measurement and unfrozen again.
-- **Point B** is the destination. Set it by long-pressing the map, by "Set B at map centre", or by
-  choosing a saved place. It never changes unless you change it.
+- **Point B** is the destination, drawn as the red teardrop pin. Set it by long-pressing the map, by
+  "Set B at map centre", or by tapping a saved place. It never changes unless you change it.
+- **A line between the two points** is drawn on the map as a dotted blue line and follows either
+  point as it moves.
+- **The walking route** comes from the public Valhalla routing server (free, no account, no key),
+  drawn along the streets as a dotted blue line with a small pill on it showing the walking time.
+  The card shows the route distance and the walking minutes above the straight-line distance, which
+  stays as the secondary figure. The last route is kept on the phone so the same two points are
+  never asked for twice.
+- **A start point you pick yourself**: after choosing a destination you can pick the start on the
+  map instead of using your position. The card then says in orange that Point A is a chosen point,
+  your real position stays visible as a blue dot, and one tap on "Use my position" puts Point A
+  back. The route and its time follow whichever Point A is active.
 - The main screen always shows Point A coordinates, Point B coordinates, the straight-line distance
   between them, the compass direction, and the accuracy of the fix.
 - **Saved places** with full precision coordinates (7 decimals, about 1 cm), a name, a category and
@@ -28,8 +39,8 @@ no API key, no billing.
 ## What it does not do
 
 - No offline map packages and no map download manager. That is what Point Tracker Egypt is for.
-- No pedestrian routing and no walking-route distance: this app shows the straight-line distance
-  and the direction. The offline app owns the walking network.
+- No turn-by-turn directions: the walking route is drawn and timed, but the app does not tell you
+  which street to turn into.
 - No compound path editor, no walking history, no import/export. Those belong to the offline app.
 
 ## When there is no connection, or a slow one
@@ -43,6 +54,8 @@ screen:
   Retry button.
 - A slow answer (over 4 seconds for one tile): an amber bar says the connection is slow and how long
   the map took.
+- The routing server is slow, down or has no route: the straight line and the compass carry on, and
+  one short line in the card says the walking route is not available.
 - Tiles already seen stay on the screen from the local cache while offline.
 
 ## The map source and its usage policy

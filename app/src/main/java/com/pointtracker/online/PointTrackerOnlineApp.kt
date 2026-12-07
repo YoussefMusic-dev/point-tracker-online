@@ -24,7 +24,7 @@ class PointTrackerOnlineApp : Application() {
 
     companion object {
         /** Required by the OpenStreetMap tile policy: names the app and a contact URL. */
-        const val USER_AGENT = "PointTrackerOnline/1.0 (+https://github.com/YoussefMusic-dev/point-tracker-online)"
+        const val USER_AGENT = "PointTrackerOnline/1.0.1 (+https://github.com/YoussefMusic-dev/point-tracker-online)"
 
         /** The map tile server. Free, no account, no key, no billing. */
         const val TILE_URL = "https://tile.openstreetmap.org/"

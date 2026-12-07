@@ -16,9 +16,13 @@ import com.pointtracker.online.data.map.ProbeResult
 import com.pointtracker.online.data.map.TileProbe
 import com.pointtracker.online.data.net.NetState
 import com.pointtracker.online.data.net.NetWatcher
+import com.pointtracker.online.data.route.RouteCacheStore
+import com.pointtracker.online.data.route.RouteState
+import com.pointtracker.online.data.route.ValhallaRouter
 import com.pointtracker.online.location.LivePosition
 import com.pointtracker.online.location.LocationEngine
 import com.pointtracker.online.location.LocationState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The destination. Its name is what the user chose; the coordinates are never rounded. */
 data class PointB(val name: String, val lat: Double, val lon: Double, val placeId: Long? = null)
@@ -43,13 +48,25 @@ data class UiState(
     val permissionGranted: Boolean = false,
     val distanceM: Double? = null,
     val bearingDeg: Double? = null,
+    val route: RouteState = RouteState.None,
     val headingDeg: Float? = null,
     val centreLat: Double = 30.0444,
     val centreLon: Double = 31.2357,
     val zoom: Double = 15.0,
-    val accuracyWarnings: Boolean = true
+    val accuracyWarnings: Boolean = true,
+    /**
+     * A start point the user picked on the map instead of his own position. When it is set, Point A
+     * is that chosen point and the screen says so, because the whole point of the app is where he
+     * actually is.
+     */
+    val chosenA: Pair<Double, Double>? = null
 ) {
     val pointA: LivePosition? get() = location.displayed
+
+    /** The Point A the distance, the compass and the walking route are measured from. */
+    val activeA: Pair<Double, Double>? get() = chosenA ?: pointA?.let { Pair(it.lat, it.lon) }
+
+    val aIsChosen: Boolean get() = chosenA != null
 }
 
 /**
@@ -65,12 +82,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val netWatcher = NetWatcher(ctx)
     val engine = LocationEngine(ctx)
     private val prefs = ctx.getSharedPreferences("pointtracker-online", Context.MODE_PRIVATE)
+    private val routeCache = RouteCacheStore(ctx)
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var settings = UserSettings()
     private var probeJob: Job? = null
+    private var routeJob: Job? = null
+    private var routeKey: String? = null
     private var sensorManager: SensorManager? = null
 
     init {
@@ -107,7 +127,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             netWatcher.watch().collect { net ->
                 _state.update { it.copy(net = net) }
-                if (net == NetState.ONLINE) probeNow()
+                if (net == NetState.ONLINE) {
+                    probeNow()
+                    // A connection that came back is worth another try at the walking route.
+                    routeKey = null
+                    recompute()
+                }
             }
         }
         startSensors()
@@ -127,6 +152,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onPermissionDenied() {
         _state.update { it.copy(permissionGranted = false) }
+    }
+
+    fun chooseStartPoint(lat: Double, lon: Double) {
+        _state.update { it.copy(chosenA = Pair(lat, lon)) }
+        recompute()
+    }
+
+    /** One tap back to the real position, so a chosen A can never be mistaken for it. */
+    fun useMyPositionAsStart() {
+        _state.update { it.copy(chosenA = null) }
+        recompute()
     }
 
     fun freezePointA() = engine.freezePointA()
@@ -156,7 +192,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearPointB() {
         prefs.edit().remove("pb_name").remove("pb_lat").remove("pb_lon").remove("pb_place").apply()
-        _state.update { it.copy(pointB = null, distanceM = null, bearingDeg = null) }
+        routeJob?.cancel()
+        routeKey = null
+        _state.update { it.copy(pointB = null, distanceM = null, bearingDeg = null, route = RouteState.None) }
     }
 
     private fun loadPointB(): PointB? {
@@ -263,15 +301,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun recompute() {
         val s = _state.value
-        val a = s.pointA
+        val a = s.activeA
         val b = s.pointB
         if (a == null || b == null) {
-            _state.update { it.copy(distanceM = null, bearingDeg = null) }
+            routeJob?.cancel()
+            routeKey = null
+            _state.update { it.copy(distanceM = null, bearingDeg = null, route = RouteState.None) }
             return
         }
-        val distance = Geo.distanceMeters(a.lat, a.lon, b.lat, b.lon)
-        val bearing = Geo.bearingDeg(a.lat, a.lon, b.lat, b.lon)
+        val distance = Geo.distanceMeters(a.first, a.second, b.lat, b.lon)
+        val bearing = Geo.bearingDeg(a.first, a.second, b.lat, b.lon)
         _state.update { it.copy(distanceM = distance, bearingDeg = bearing) }
+        requestWalkingRoute(a.first, a.second, b.lat, b.lon)
+    }
+
+    /**
+     * Asks the routing server for the walking route, but only when the two points have actually
+     * changed, never twice for the same pair, and never on the main thread. Every failure leaves
+     * the straight line and the compass exactly as they are.
+     */
+    private fun requestWalkingRoute(aLat: Double, aLon: Double, bLat: Double, bLon: Double) {
+        val key = routeCache.key(aLat, aLon, bLat, bLon)
+        if (key == routeKey && _state.value.route !is RouteState.None) return
+        routeKey = key
+        routeJob?.cancel()
+
+        val cached = routeCache.get(key)
+        if (cached != null) {
+            _state.update { it.copy(route = RouteState.Ready(cached)) }
+            return
+        }
+
+        _state.update { it.copy(route = RouteState.Loading) }
+        routeJob = viewModelScope.launch {
+            // Let the position settle first: walking a few metres must not fire a request per fix.
+            delay(1200)
+            if (!isActive) return@launch
+            val result = withContext(Dispatchers.IO) {
+                ValhallaRouter.fetch(aLat, aLon, bLat, bLon)
+            }
+            result.fold(
+                onSuccess = { route ->
+                    routeCache.put(key, route)
+                    _state.update { it.copy(route = RouteState.Ready(route)) }
+                },
+                onFailure = { error ->
+                    _state.update { it.copy(route = RouteState.Unavailable(error.message ?: "no answer")) }
+                }
+            )
+        }
     }
 
     private fun startSensors() {
@@ -296,6 +374,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
         engine.stop()
         probeJob?.cancel()
+        routeJob?.cancel()
         sensorManager?.let { manager ->
             try {
                 manager.unregisterListener(null as SensorEventListener?)

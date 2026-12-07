@@ -24,8 +24,28 @@ The OpenStreetMap tile server is donated capacity. It is free and needs no accou
 availability guarantee and it can block traffic that breaks its usage policy. This app follows the
 policy: its own user agent, visible attribution, local caching, no bulk downloading, no prefetching.
 
+## The walking route
+
+The walking route comes from the public Valhalla server run by FOSSGIS, which is donated capacity:
+free, no account, no key, and no promise that it stays up. Its terms ask for a user agent that names
+the app, the OpenStreetMap credit, and at most one routing request per second; this app asks once
+when the two points change, keeps the answer, and does not ask again for the same pair of points.
+
+When the server is slow, unreachable, or has no walking route between the two points, the app keeps
+the straight line, the compass, the distance and every saved place, and says in one short line that
+the walking route is not available. Nothing is blocked and nothing is lost.
+
+A walking route is a suggestion from OpenStreetMap data, not a survey. It can take a road that is
+closed, cross a place that is fenced off, or miss a shortcut only locals know.
+
+## A start point you picked yourself
+
+Point A can be a point you chose on the map instead of your own position. When it is, the card says
+so in orange, your real position stays on the map as a blue dot, and "Use my position" puts Point A
+back in one tap. The chosen point lasts until you change it or close the app; it is never restored
+on the next launch, so a chosen A cannot be mistaken for your position after a restart.
+
 ## Not in this app
 
-No offline map packages, no pedestrian routing, no walking-route distance, no compound path editor,
-no walking history. Those are in Point Tracker Egypt, which is a separate app and installs
-alongside this one.
+No offline map packages, no turn-by-turn directions, no compound path editor, no walking history.
+Those are in Point Tracker Egypt, which is a separate app and installs alongside this one.

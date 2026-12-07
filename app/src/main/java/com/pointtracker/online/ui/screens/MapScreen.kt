@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pointtracker.online.core.Geo
 import com.pointtracker.online.data.net.NetState
+import com.pointtracker.online.data.route.RouteState
 import com.pointtracker.online.ui.AppViewModel
 import com.pointtracker.online.ui.UiState
 import com.pointtracker.online.ui.components.MapHandle
@@ -53,6 +54,7 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
     val handle = remember { MapHandle() }
     var recentreToken by remember { mutableStateOf(0) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var pickingStart by remember { mutableStateOf(false) }
     val pointA = state.pointA
     val pointACoords = pointA?.let { Pair(it.lat, it.lon) }
 
@@ -61,20 +63,63 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
             modifier = Modifier.fillMaxSize(),
             handle = handle,
             places = state.places,
-            pointA = pointACoords,
+            pointA = state.activeA,
+            aChosen = state.aIsChosen,
+            livePoint = pointACoords,
             pointB = state.pointB,
+            route = (state.route as? RouteState.Ready)?.route?.points ?: emptyList(),
+            routeLabel = (state.route as? RouteState.Ready)?.route?.let { route ->
+                "\uD83D\uDEB6 " + route.minutes + if (state.arabic) " دقيقة" else " min"
+            },
             initialLat = state.centreLat,
             initialLon = state.centreLon,
             initialZoom = state.zoom,
             recentreToken = recentreToken,
             onCentreChanged = { lat, lon, zoom -> vm.onCentreChanged(lat, lon, zoom) },
-            onLongPress = { lat, lon -> vm.setPointB("", lat, lon) }
+            onLongPress = { lat, lon ->
+                if (pickingStart) {
+                    vm.chooseStartPoint(lat, lon)
+                    pickingStart = false
+                } else {
+                    vm.setPointB("", lat, lon)
+                }
+            },
+            onTap = { lat, lon ->
+                if (pickingStart) {
+                    vm.chooseStartPoint(lat, lon)
+                    pickingStart = false
+                }
+            }
         )
 
         Column(
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (pickingStart) {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEF6C00))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            tr(
+                                "Tap the map where the trip starts",
+                                "اضغط على الخريطة عند نقطة بداية الرحلة"
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { pickingStart = false }) {
+                            Text(tr("Cancel", "إلغاء"), color = Color.White)
+                        }
+                    }
+                }
+            }
             MapStatus(state, onRetry = { vm.probeNow() })
             Text(
                 text = "\u00a9 OpenStreetMap contributors",
@@ -124,7 +169,8 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                 state = state,
                 vm = vm,
                 onSave = { showSaveDialog = true },
-                onRecentre = { recentreToken += 1 }
+                onRecentre = { recentreToken += 1 },
+                onPickStart = { pickingStart = true }
             )
         }
     }
@@ -230,7 +276,13 @@ private fun MapButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRecentre: () -> Unit) {
+private fun PointCard(
+    state: UiState,
+    vm: AppViewModel,
+    onSave: () -> Unit,
+    onRecentre: () -> Unit,
+    onPickStart: () -> Unit
+) {
     val pointA = state.pointA
     val pointB = state.pointB
     val arabic = state.arabic
@@ -247,19 +299,32 @@ private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRe
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        tr("POINT A \u2014 CURRENT LOCATION", "النقطة أ \u2014 موقعك الحالي"),
+                        if (state.aIsChosen) tr("POINT A \u2014 START YOU CHOSE", "النقطة أ \u2014 بداية اخترتها")
+                        else tr("POINT A \u2014 CURRENT LOCATION", "النقطة أ \u2014 موقعك الحالي"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = if (state.aIsChosen) Color(0xFFB26A00) else MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (pointA != null) ltr(Geo.formatLatLon(pointA.lat, pointA.lon))
-                        else tr("Waiting for a GPS fix", "في انتظار إشارة GPS"),
+                        text = when {
+                            state.activeA != null -> ltr(Geo.formatLatLon(state.activeA!!.first, state.activeA!!.second))
+                            else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("point-a")
                     )
-                    if (pointA != null) {
-                        Text(
+                    when {
+                        state.aIsChosen -> Text(
+                            tr(
+                                "a point you picked, not where you are",
+                                "نقطة اخترتها أنت، وليست موقعك الحالي"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB26A00),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("a-chosen-note")
+                        )
+                        pointA != null -> Text(
                             tr("accuracy ", "الدقة ") + Geo.formatAccuracy(pointA.accuracyM) +
                                 if (state.location.frozen) tr("  \u00b7 frozen", "  \u00b7 مثبّت") else "",
                             style = MaterialTheme.typography.labelSmall,
@@ -310,23 +375,75 @@ private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRe
 
             Spacer(Modifier.height(6.dp))
 
-            Text(
-                text = ltr(Geo.formatDistance(state.distanceM)),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("distance-value")
-            )
-            Text(
-                tr("straight line from A to B", "خط مستقيم من أ إلى ب"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (state.bearingDeg != null) {
+            val walking = state.route as? RouteState.Ready
+            val destination = if (!pointB?.name.isNullOrBlank()) pointB?.name!! else tr("the destination", "الوجهة")
+            if (walking != null) {
+                // The walking route is the headline when there is one; the straight line drops to
+                // a smaller line underneath and stays the fallback when there is not.
                 Text(
-                    tr("direction ", "الاتجاه ") + bearingLabel(state.bearingDeg, arabic) + "  " + arrowLabel(state.bearingDeg),
+                    text = "\uD83D\uDEB6 " + ltr(Geo.formatDistance(walking.route.distanceM)) + "  \u00b7  " +
+                        tr(
+                            walking.route.minutes.toString() + " min",
+                            walking.route.minutes.toString() + " دقيقة"
+                        ),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1565C0),
+                    modifier = Modifier.testTag("route-value")
+                )
+                Text(
+                    tr("walking route to ", "مسار المشي إلى ") + destination,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = tr("straight line ", "الخط المستقيم ") + ltr(Geo.formatDistance(state.distanceM)) +
+                        if (state.bearingDeg != null) {
+                            "  \u00b7  " + tr("direction ", "الاتجاه ") + bearingLabel(state.bearingDeg, arabic) +
+                                " " + arrowLabel(state.bearingDeg)
+                        } else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("distance-value")
+                )
+            } else {
+                Text(
+                    text = ltr(Geo.formatDistance(state.distanceM)),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("distance-value")
+                )
+                Text(
+                    tr("straight line from A to B", "خط مستقيم من أ إلى ب"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (state.bearingDeg != null) {
+                    Text(
+                        tr("direction ", "الاتجاه ") + bearingLabel(state.bearingDeg, arabic) + "  " + arrowLabel(state.bearingDeg),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                when (state.route) {
+                    is RouteState.Loading -> Text(
+                        tr("Working out the walking route\u2026", "جارٍ حساب مسار المشي\u2026"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("route-loading")
+                    )
+                    is RouteState.Unavailable -> Text(
+                        tr(
+                            "No walking route right now, so this is the straight line.",
+                            "لا يوجد مسار مشي الآن، فالمعروض هو الخط المستقيم."
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("route-note")
+                    )
+                    else -> {}
+                }
             }
 
             if (state.accuracyWarnings && pointA != null && state.distanceM != null &&
@@ -358,14 +475,25 @@ private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRe
             }
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { if (state.location.frozen) vm.unfreezePointA() else vm.freezePointA() },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        if (state.location.frozen) tr("Unfreeze A", "ألغِ تثبيت أ") else tr("Freeze A", "ثبّت أ"),
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                if (state.aIsChosen) {
+                    Button(onClick = { vm.useMyPositionAsStart() }, modifier = Modifier.weight(1f)) {
+                        Text(
+                            tr("Use my position", "استخدم موقعي"),
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("use-my-position")
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { if (state.location.frozen) vm.unfreezePointA() else vm.freezePointA() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (state.location.frozen) tr("Unfreeze A", "ألغِ تثبيت أ") else tr("Freeze A", "ثبّت أ"),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
                 OutlinedButton(onClick = onRecentre, modifier = Modifier.weight(1f)) {
                     Text(tr("Centre on me", "تمركز عليّ"), style = MaterialTheme.typography.labelLarge)
@@ -374,6 +502,19 @@ private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRe
                     TextButton(onClick = { vm.clearPointB() }, modifier = Modifier.width(70.dp)) {
                         Text(tr("Clear B", "امسح ب"), style = MaterialTheme.typography.labelLarge)
                     }
+                }
+            }
+            if (pointB != null && !state.aIsChosen) {
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onPickStart,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        tr("Pick a start on the map", "اختر بداية على الخريطة"),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.testTag("pick-start")
+                    )
                 }
             }
         }

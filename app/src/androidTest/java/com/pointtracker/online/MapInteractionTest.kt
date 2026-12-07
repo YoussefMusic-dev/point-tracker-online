@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import com.pointtracker.online.data.route.ValhallaRouter
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -134,6 +135,141 @@ class MapInteractionTest {
         assertTrue("a long press on the map did not set Point B: '$pointB'", pointB.contains(","))
         val metres = Regex("([0-9.]+)").find(distance)?.groupValues?.get(1)?.toDoubleOrNull()
         assertTrue("Point B landed on top of Point A, so there is no line to see: '$distance'", metres != null && metres > 10.0)
+    }
+
+    @Test
+    fun theWalkingRouteIsDrawnWithItsOwnDistance() {
+        assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        Thread.sleep(3000)
+        val (cx, cy) = mapCentre()
+
+        Gestures.longPress(cx - 110, cy + 30)
+        compose.waitForIdle()
+
+        var routeText = ""
+        try {
+            compose.waitUntil(60_000) {
+                routeText = Ui.textOfTag(compose, "route-value")
+                routeText.isNotBlank()
+            }
+        } catch (_: Throwable) {
+            routeText = Ui.textOfTag(compose, "route-value")
+        }
+        Thread.sleep(1500)
+        Shots.capture("15-walking-route")
+
+        val straight = Ui.textOfTag(compose, "distance-value")
+        val note = Ui.textOfTag(compose, "route-note")
+        println("route='$routeText' straight='$straight' note='$note'")
+
+        val routeMetres = metresIn(routeText)
+        val straightMetres = metresIn(straight)
+        assertTrue("no walking route was shown: '$routeText' note='$note'", routeMetres != null)
+        assertTrue("the straight-line distance disappeared: '$straight'", straightMetres != null)
+        assertTrue(
+            "the walking route ($routeMetres m) came out shorter than the straight line ($straightMetres m)",
+            routeMetres!! >= straightMetres!! - 1.0
+        )
+    }
+
+    @Test
+    fun whenTheRouterCannotBeReachedTheStraightLineStillWorks() {
+        val realUrl = ValhallaRouter.baseUrl
+        ValhallaRouter.baseUrl = "http://127.0.0.1:9/route"
+        try {
+            assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+            Thread.sleep(2000)
+            val (cx, cy) = mapCentre()
+
+            Gestures.longPress(cx - 110, cy + 30)
+            compose.waitForIdle()
+
+            var note = ""
+            try {
+                compose.waitUntil(45_000) {
+                    note = Ui.textOfTag(compose, "route-note")
+                    note.isNotBlank()
+                }
+            } catch (_: Throwable) {
+                note = Ui.textOfTag(compose, "route-note")
+            }
+            Thread.sleep(500)
+            Shots.capture("16-route-fallback")
+
+            val straight = Ui.textOfTag(compose, "distance-value")
+            val routeText = Ui.textOfTag(compose, "route-value")
+            val pointA = Ui.textOfTag(compose, "point-a")
+            println("fallback note='$note' straight='$straight' route='$routeText' pointA='$pointA'")
+
+            assertTrue("the app did not say the walking route was unavailable: '$note'", note.isNotBlank())
+            assertTrue("the straight-line distance was lost: '$straight'", metresIn(straight) != null)
+            assertTrue("Point A lost its fix while the router was down: '$pointA'", pointA.contains(","))
+            assertTrue("a route appeared even though the router was unreachable", routeText.isBlank())
+        } finally {
+            ValhallaRouter.baseUrl = realUrl
+        }
+    }
+
+    @Test
+    fun aStartPointHePicksIsLabelledAndTheRouteFollowsIt() {
+        assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        Thread.sleep(2000)
+        val (cx, cy) = mapCentre()
+
+        // A destination first, away from where he is standing.
+        Gestures.longPress(cx - 110, cy + 30)
+        compose.waitForIdle()
+        Thread.sleep(1500)
+        val livePointA = Ui.textOfTag(compose, "point-a")
+
+        assertTrue(
+            "there is no way to pick a start point",
+            Ui.clickAnyOf(compose, listOf("Pick a start on the map"))
+        )
+        compose.waitForIdle()
+        Thread.sleep(500)
+
+        // Somewhere else entirely on the map.
+        Gestures.longPress(cx + 95, cy + 10)
+        compose.waitForIdle()
+        Thread.sleep(4000)
+
+        val note = Ui.textOfTag(compose, "a-chosen-note")
+        val chosenA = Ui.textOfTag(compose, "point-a")
+        val routeText = Ui.textOfTag(compose, "route-value")
+        val straight = Ui.textOfTag(compose, "distance-value")
+        Shots.capture("17-chosen-start")
+        println("chosen note='$note' A='$chosenA' was='$livePointA' route='$routeText' straight='$straight'")
+
+        assertTrue("the screen did not say that A is a point he chose: '$note'", note.isNotBlank())
+        assertTrue("Point A did not move to the chosen point: '$chosenA' vs '$livePointA'", chosenA != livePointA)
+        assertTrue("the straight-line distance vanished: '$straight'", metresIn(straight) != null)
+        assertTrue("no walking route was worked out from the chosen start: '$routeText'", metresIn(routeText) != null)
+
+        // One tap back to where he really is.
+        assertTrue(
+            "there is no one-tap way back to his own position",
+            Ui.clickAnyOf(compose, listOf("Use my position"))
+        )
+        compose.waitForIdle()
+        Thread.sleep(3000)
+        val after = Ui.textOfTag(compose, "a-chosen-note")
+        val backA = Ui.textOfTag(compose, "point-a")
+        Shots.capture("18-back-to-my-position")
+        println("after note='$after' A='$backA'")
+        assertTrue("the chosen-point warning stayed after going back: '$after'", after.isBlank())
+        assertTrue("Point A did not return to his position: '$backA'", backA.contains(","))
+    }
+
+    /** Reads a distance the app printed, in metres, whatever unit it chose. */
+    private fun metresIn(text: String): Double? {
+        val number = Regex("([0-9]+(?:[.,][0-9]+)?)").find(text)?.groupValues?.get(1)
+            ?.replace(',', '.')?.toDoubleOrNull() ?: return null
+        val lower = text.lowercase()
+        return when {
+            lower.contains("km") -> number * 1000.0
+            else -> number
+        }
     }
 
     private fun grab(name: String): Bitmap {
