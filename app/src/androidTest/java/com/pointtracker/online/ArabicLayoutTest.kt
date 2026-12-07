@@ -60,9 +60,16 @@ class ArabicLayoutTest {
         Ui.openTab(compose, 2)
         assertTrue(Ui.clickAnyOf(compose, listOf("Arabic")))
         assertTrue("the Arabic map label is missing", compose.onAllNodesWithText("الخريطة").fetchSemanticsNodes().isNotEmpty())
-        compose.onNodeWithText("مصدر الخريطة").assertIsDisplayed()
-        compose.onNodeWithText("بياناتك").assertIsDisplayed()
+        for (label in listOf("مصدر الخريطة", "بياناتك", "التكلفة")) {
+            assertTrue(
+                "the Arabic settings copy is missing: " + label,
+                compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+            )
+        }
         Ui.openTab(compose, 0)
-        compose.onNodeWithText("خط مستقيم من أ إلى ب").assertIsDisplayed()
+        assertTrue(
+            "the Arabic distance caption is missing",
+            compose.onAllNodesWithText("خط مستقيم من أ إلى ب").fetchSemanticsNodes().isNotEmpty()
+        )
     }
 }

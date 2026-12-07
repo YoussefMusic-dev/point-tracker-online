@@ -84,8 +84,9 @@ class PlacesFlowTest {
     @Test
     fun savingTheCurrentPositionAddsAPlace() {
         TestData.clear()
-        Ui.openTab(compose, 1)
+        // Point A only exists on the map screen, so wait for the fix there before leaving it.
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        Ui.openTab(compose, 1)
         assertTrue(Ui.clickAnyOf(compose, listOf("Save my current position")))
         compose.onAllNodes(hasSetTextAction()).onLast().performTextInput("My test gate")
         assertTrue(Ui.clickAnyOf(compose, listOf("Save")))
