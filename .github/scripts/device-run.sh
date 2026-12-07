@@ -9,7 +9,8 @@ adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
 # The emulator's GPS: Cairo, so the app has a real fix to work from.
-adb emu geo fix 31.2357 30.0444 || echo "could not set an emulated position"
+( while true; do adb emu geo fix 31.2357 30.0444 >/dev/null 2>&1; sleep 3; done ) &
+GPS_LOOP=$!
 
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
 build=$?
@@ -35,5 +36,6 @@ mkdir -p shots
 for name in $(adb shell run-as "$PKG" ls files/shots 2>/dev/null | tr -d '\r'); do
   adb exec-out run-as "$PKG" cat "files/shots/$name" > "shots/$name" || true
 done
+kill $GPS_LOOP 2>/dev/null || true
 ls -l shots || true
 exit "$status"
