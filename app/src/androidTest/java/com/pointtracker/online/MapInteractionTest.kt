@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import androidx.test.uiautomator.UiDevice
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -32,17 +31,16 @@ class MapInteractionTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private val device: UiDevice
-        get() = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-
     @Before
     fun setUp() {
         Ui.ensureEnglish(compose)
     }
 
     /** A point in the middle of the visible map, well above the card at the bottom. */
-    private fun mapCentre(): Pair<Float, Float> =
-        Pair(device.displayWidth / 2f, device.displayHeight * 0.20f)
+    private fun mapCentre(): Pair<Float, Float> {
+        val metrics = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
+        return Pair(metrics.widthPixels / 2f, metrics.heightPixels * 0.20f)
+    }
 
     private fun coordsIn(text: String): String =
         Regex("-?\\d+\\.\\d+,\\s*-?\\d+\\.\\d+").find(text)?.value ?: text
