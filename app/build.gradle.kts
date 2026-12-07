@@ -25,9 +25,9 @@ android {
             val ksFile = file(ksPath)
             if (ksFile.exists()) {
                 storeFile = ksFile
-                storePassword = System.getenv("PTO_STORE_PASSWORD") ?: "pointtracker2026"
+                storePassword = System.getenv("PTO_STORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("PTO_KEY_ALIAS") ?: "pointtracker"
-                keyPassword = System.getenv("PTO_KEY_PASSWORD") ?: "pointtracker2026"
+                keyPassword = System.getenv("PTO_KEY_PASSWORD") ?: ""
             }
         }
     }

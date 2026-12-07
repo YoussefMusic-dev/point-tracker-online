@@ -128,7 +128,19 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v3
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "No signing key secret set"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pto-release.jks"
+          test -s "$RUNNER_TEMP/pto-release.jks"
       - name: Build signed release APK
+        env:
+          PTO_KEYSTORE: ${{ runner.temp }}/pto-release.jks
+          PTO_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PTO_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          PTO_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --console=plain
       - name: Verify the APK is signed
         run: |
