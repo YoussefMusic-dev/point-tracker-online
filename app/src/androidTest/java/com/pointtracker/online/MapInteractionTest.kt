@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import com.pointtracker.online.data.route.RouteCacheStore
 import com.pointtracker.online.data.route.ValhallaRouter
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -139,6 +140,8 @@ class MapInteractionTest {
 
     @Test
     fun theWalkingRouteIsDrawnWithItsOwnDistance() {
+        // Each test starts from no stored route, so the server really has to answer.
+        RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         Thread.sleep(3000)
         val (cx, cy) = mapCentre()
@@ -174,6 +177,8 @@ class MapInteractionTest {
 
     @Test
     fun whenTheRouterCannotBeReachedTheStraightLineStillWorks() {
+        // No stored answer for these two points, so the app has to ask and fail.
+        RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
         val realUrl = ValhallaRouter.baseUrl
         ValhallaRouter.baseUrl = "http://127.0.0.1:9/route"
         try {
@@ -212,6 +217,7 @@ class MapInteractionTest {
 
     @Test
     fun aStartPointHePicksIsLabelledAndTheRouteFollowsIt() {
+        RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         Thread.sleep(2000)
         val (cx, cy) = mapCentre()
