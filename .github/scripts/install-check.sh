@@ -3,6 +3,8 @@
 set -uo pipefail
 
 PKG=com.pointtracker.online
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put global anr_show_background 0 || true
 APK=app/build/outputs/apk/release/app-release.apk
 
 adb emu geo fix 31.2357 30.0444 || true
