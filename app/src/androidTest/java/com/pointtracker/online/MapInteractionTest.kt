@@ -186,7 +186,8 @@ class MapInteractionTest {
             Thread.sleep(2000)
             val (cx, cy) = mapCentre()
 
-            Gestures.longPress(cx - 110, cy + 30)
+            // A spot no other test uses, so no stored route can stand in for the server.
+            Gestures.longPress(cx + 40, cy - 10)
             compose.waitForIdle()
 
             var note = ""
@@ -274,7 +275,7 @@ class MapInteractionTest {
         Ui.openTab(compose, 2)
         assertTrue(
             "the app would not switch to Arabic",
-            Ui.clickAnyOf(compose, listOf("\u0627\u0644\u0639\u0631\u0628\u064a\u0629"))
+            Ui.clickAnyOf(compose, listOf("Arabic", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"))
         )
         Ui.openTab(compose, 0)
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
