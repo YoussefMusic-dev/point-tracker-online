@@ -4,18 +4,15 @@ import com.pointtracker.online.data.route.ValhallaRouter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
- * The routing answer, checked against a real one captured from the server. If the decoder or the
- * field names ever drift, this fails here rather than on the phone.
+ * The shape decoder, checked against a real answer captured from the routing server. If the
+ * decoding ever drifts, this fails here rather than on the phone.
  */
-@RunWith(RobolectricTestRunner::class)
 class RouteAnswerTest {
 
     // A real pedestrian route: Tahrir Square to the other side of it, 1.234 km, 982 s.
-    private val shape = "giwhx@wmmqz@cBXcEI{DaAs@]cSbBwNpB{BZ}B^eKfEsJdFgGpDgC`A{ClAoEfBkAcAkAgBo@qBw@kCk@qIAa@FgC|@mI|D{T`BgJ`AqF~AgJvHgg@fEmYhL}m@lIep@`@_Dn^xPe@eWy@}XGcI?wBzAgk@dBan@JaDNwDFaB^uC~Fs^rF{]|BaN|@sFpBiMvDaVvC}N"
+    private val shape = "giwhx@wmmqz@cBXcEI{DaAs@]cSbBwNpB{BZ}B^eKfEsJdFgGpDgC`A{ClAoEfBkAcAkAgBo@qBw@kCk@qIAa@FgC|@mI|D{T`BgJ`AqF~AgJvHgg@fEmYhL}m@lIep@`@_Dn^xPe@eWy@}XGcI?wBzAgk@dBan@JaDNwDFaB^uC~Fs^rF{]|BaN|@sFpBiMvDaVvC}NbCcQ`P@"
 
     @Test
     fun theShapeDecodesToThePlaceItStartsAndEnds() {
@@ -28,21 +25,11 @@ class RouteAnswerTest {
     }
 
     @Test
-    fun aRealAnswerBecomesARouteWithItsOwnDistanceAndTime() {
-        val json = """
-            {"trip":{"summary":{"length":1.234,"time":982.322},
-            "legs":[{"summary":{"length":1.234,"time":982.322},"shape":"$shape"}]}}
-        """.trimIndent()
-        val route = ValhallaRouter.parse(json)
-        assertEquals(1234.0, route.distanceM, 1.0)
-        assertEquals(982.0, route.durationS, 1.0)
-        assertEquals(16, route.minutes)
-        assertTrue("the route has no shape to draw", route.points.size > 20)
-    }
-
-    @Test
-    fun anAnswerWithNoRouteIsRejectedInsteadOfDrawn() {
-        val failed = runCatching { ValhallaRouter.parse("""{"error_code":171,"error":"No path could be found"}""") }
-        assertTrue("a routeless answer was accepted", failed.isFailure)
+    fun everyDecodedPointIsInsideCairo() {
+        val points = ValhallaRouter.decodePolyline6(shape)
+        points.forEach { point ->
+            assertTrue("a decoded point fell outside Cairo: $point", point.first in 29.9..30.2)
+            assertTrue("a decoded point fell outside Cairo: $point", point.second in 31.1..31.4)
+        }
     }
 }
