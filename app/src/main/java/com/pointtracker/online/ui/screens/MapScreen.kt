@@ -76,18 +76,16 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             MapStatus(state, onRetry = { vm.probeNow() })
+            Text(
+                text = "\u00a9 OpenStreetMap contributors",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .background(Color(0xB3000000), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
         }
-
-        Text(
-            text = "\u00a9 OpenStreetMap contributors",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 6.dp, bottom = 4.dp)
-                .background(Color(0xB3000000), RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
 
         Column(
             modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp),
@@ -332,7 +330,7 @@ private fun PointCard(state: UiState, vm: AppViewModel, onSave: () -> Unit, onRe
             }
 
             if (state.accuracyWarnings && pointA != null && state.distanceM != null &&
-                pointA.accuracyM > 5f && state.distanceM < pointA.accuracyM
+                pointA.accuracyM > 0f && state.distanceM < pointA.accuracyM
             ) {
                 Spacer(Modifier.height(4.dp))
                 Text(

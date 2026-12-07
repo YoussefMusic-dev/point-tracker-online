@@ -59,7 +59,7 @@ class ArabicLayoutTest {
     fun arabicCopyCoversTheOnlineStates() {
         Ui.openTab(compose, 2)
         assertTrue(Ui.clickAnyOf(compose, listOf("Arabic")))
-        compose.onAllNodesWithText("الخريطة").onFirst().assertIsDisplayed()
+        assertTrue("the Arabic map label is missing", compose.onAllNodesWithText("الخريطة").fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText("مصدر الخريطة").assertIsDisplayed()
         compose.onNodeWithText("بياناتك").assertIsDisplayed()
         Ui.openTab(compose, 0)

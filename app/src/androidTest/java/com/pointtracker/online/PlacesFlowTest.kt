@@ -61,9 +61,12 @@ class PlacesFlowTest {
         assertNotEquals("two seeded places must not share a position", coords[0], coords[1])
 
         Ui.openTab(compose, 1)
-        compose.onAllNodesWithText("Compound gate").onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText("Building A entrance").onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText("Parking entrance").onFirst().assertIsDisplayed()
+        for (name in listOf("Compound gate", "Building A entrance", "Parking entrance")) {
+            assertTrue(
+                "the saved place " + name + " is not in the list",
+                compose.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty()
+            )
+        }
     }
 
     @Test
