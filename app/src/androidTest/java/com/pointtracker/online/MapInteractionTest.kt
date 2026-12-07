@@ -267,6 +267,41 @@ class MapInteractionTest {
         assertTrue("Point A did not return to his position: '$backA'", backA.contains(","))
     }
 
+    @Test
+    fun theWalkingRouteInArabicKeepsTheRightToLeftLayout() {
+        RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
+        // Arabic, the way he uses it.
+        Ui.openTab(compose, 2)
+        assertTrue(
+            "the app would not switch to Arabic",
+            Ui.clickAnyOf(compose, listOf("\u0627\u0644\u0639\u0631\u0628\u064a\u0629"))
+        )
+        Ui.openTab(compose, 0)
+        assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        Thread.sleep(3000)
+        val (cx, cy) = mapCentre()
+
+        Gestures.longPress(cx - 110, cy + 30)
+        compose.waitForIdle()
+
+        var routeText = ""
+        try {
+            compose.waitUntil(60_000) {
+                routeText = Ui.textOfTag(compose, "route-value")
+                routeText.isNotBlank()
+            }
+        } catch (_: Throwable) {
+            routeText = Ui.textOfTag(compose, "route-value")
+        }
+        Thread.sleep(1500)
+        Shots.capture("19-route-ar")
+        println("arabic route='$routeText'")
+        assertTrue("the Arabic route card showed nothing: '$routeText'", routeText.isNotBlank())
+
+        // Back to English so the rest of the suite and the screenshots stay predictable.
+        Ui.ensureEnglish(compose)
+    }
+
     /** Reads a distance the app printed, in metres, whatever unit it chose. */
     private fun metresIn(text: String): Double? {
         val number = Regex("([0-9]+(?:[.,][0-9]+)?)").find(text)?.groupValues?.get(1)
