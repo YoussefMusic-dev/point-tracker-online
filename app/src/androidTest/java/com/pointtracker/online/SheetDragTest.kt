@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertTrue
@@ -43,8 +44,15 @@ class SheetDragTest {
         }
         Thread.sleep(1500)
 
-        val handle = compose.onNodeWithTag("sheet-handle").fetchSemanticsNode().boundsInRoot
-        Gestures.swipe(handle.center.x, handle.center.y, handle.center.x, handle.center.y + 430f, steps = 20, durationMs = 600)
+        // Compose's own touch injection drives Compose's own gesture detector, which is what the
+        // sheet uses; a raw injected MotionEvent reaches a native map view but not this.
+        compose.onNodeWithTag("sheet-handle").performTouchInput {
+            swipe(
+                start = center,
+                end = androidx.compose.ui.geometry.Offset(centerX, centerY + 430f),
+                durationMillis = 500
+            )
+        }
         compose.waitForIdle()
         Thread.sleep(900)
         Shots.capture("29-sheet-collapsed")
@@ -54,12 +62,13 @@ class SheetDragTest {
         }.isSuccess
         assertTrue("the sheet did not collapse when its handle was dragged down", collapsed)
 
-        val handleAgain = compose.onNodeWithTag("sheet-handle").fetchSemanticsNode().boundsInRoot
-        Gestures.swipe(
-            handleAgain.center.x, handleAgain.center.y,
-            handleAgain.center.x, handleAgain.center.y - 430f,
-            steps = 20, durationMs = 600
-        )
+        compose.onNodeWithTag("sheet-handle").performTouchInput {
+            swipe(
+                start = center,
+                end = androidx.compose.ui.geometry.Offset(centerX, centerY - 430f),
+                durationMillis = 500
+            )
+        }
         compose.waitForIdle()
         Thread.sleep(900)
         Shots.capture("29b-sheet-back")

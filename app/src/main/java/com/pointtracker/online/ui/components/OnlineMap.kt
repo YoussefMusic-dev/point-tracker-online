@@ -79,6 +79,7 @@ class MapHandle {
  * public instance and drawn with this app's own style file, so the look is ours, nothing is
  * downloaded ahead of time, and there is no account, key or card anywhere in the path.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun OnlineMap(
     modifier: Modifier,
