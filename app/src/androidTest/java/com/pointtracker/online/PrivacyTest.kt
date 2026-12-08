@@ -33,6 +33,9 @@ class PrivacyTest {
 
     @Test
     fun withSharingOffNothingCarriesHisPosition() {
+        // Start from a clean phone: a Point B left by another test would put that place's name on
+        // the sheet, and this test is about where he is standing.
+        TestData.clear()
         Ui.ensureEnglish(compose)
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         Thread.sleep(2500)
@@ -73,9 +76,12 @@ class PrivacyTest {
             Nominatim.requestCount()
         )
 
-        // And the sheet names the spot by its coordinates, not by a name that came from a server.
-        val headline = Ui.textOfTag(compose, "sheet-title")
-        assertTrue("the sheet did not fall back to coordinates: '$headline'", headline.contains(","))
+        // And nothing names the spot he is standing on, because nothing asked: the coordinates are
+        // what the sheet has, with no place name beside them.
+        assertTrue(
+            "a place name for his own position appeared with sharing off",
+            compose.onAllNodesWithTag("here-name").fetchSemanticsNodes().isEmpty()
+        )
 
         // Turn it back on, so the setting is left as it was found.
         Ui.openTab(compose, 2)
