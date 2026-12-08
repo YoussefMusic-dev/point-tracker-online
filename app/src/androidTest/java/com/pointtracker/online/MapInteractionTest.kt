@@ -184,14 +184,26 @@ class MapInteractionTest {
         Gestures.longPress(cx - 90, cy - 90)
         compose.waitForIdle()
 
+        // The public route server answers nothing now and then. Ask again, from a fresh cache and
+        // a fresh point, before calling it a failure: what the route has to show is unchanged.
         var routeText = ""
-        try {
-            compose.waitUntil(60_000) {
-                routeText = Ui.textOfTag(compose, "route-value")
-                routeText.isNotBlank()
+        var attempt = 0
+        while (attempt < 3 && routeText.isBlank()) {
+            if (attempt > 0) {
+                RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
+                Gestures.longPress(cx - 90 + attempt * 12, cy - 90)
+                compose.waitForIdle()
+                Thread.sleep(4_000)
             }
-        } catch (_: Throwable) {
-            routeText = Ui.textOfTag(compose, "route-value")
+            try {
+                compose.waitUntil(60_000) {
+                    routeText = Ui.textOfTag(compose, "route-value")
+                    routeText.isNotBlank()
+                }
+            } catch (_: Throwable) {
+                routeText = Ui.textOfTag(compose, "route-value")
+            }
+            attempt += 1
         }
         Thread.sleep(1500)
         Shots.capture("15-walking-route")

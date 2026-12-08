@@ -638,7 +638,7 @@ private fun PlaceSheet(
                     modifier = Modifier.testTag("route-value")
                 )
             } else {
-                when (state.route) {
+                when (val route = state.route) {
                     is RouteState.Loading -> Text(
                         tr("Working out the walking route\u2026", "جارٍ حساب مسار المشي\u2026"),
                         style = MaterialTheme.typography.labelSmall,
@@ -647,8 +647,10 @@ private fun PlaceSheet(
                     )
                     is RouteState.Unavailable -> Text(
                         tr(
-                            "No walking route right now, so this is the straight line.",
-                            "لا يوجد مسار مشي الآن، فالمعروض هو الخط المستقيم."
+                            "No walking route right now (" + route.reason.take(60) +
+                                "), so this is the straight line.",
+                            "لا يوجد مسار مشي الآن (" + route.reason.take(60) +
+                                ")، فالمعروض هو الخط المستقيم."
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
