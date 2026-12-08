@@ -11,8 +11,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.osmdroid.config.Configuration
-import java.io.File
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 
 /**
  * The online part, checked against the real tile server from the device: the server must answer,
@@ -47,15 +48,17 @@ class MapOnlineTest {
 
     @Test
     fun theMapFetchesTilesOverTheNetwork() {
-        var files = 0
+        // A map that never reached the server stays one flat colour; real cartography is not.
+        var colours = 0
         val deadline = System.currentTimeMillis() + 90_000
         while (System.currentTimeMillis() < deadline) {
-            files = countFiles(Configuration.getInstance().osmdroidTileCache)
-            if (files > 0) break
-            Thread.sleep(2000)
+            colours = coloursOnTheMap()
+            if (colours > 40) break
+            Thread.sleep(3000)
         }
-        println("tile cache dir=" + Configuration.getInstance().osmdroidTileCache + " files=" + files)
-        assertTrue("no map tiles were downloaded", files > 0)
+        println("map colours=$colours")
+        Shots.capture("00-map-colours")
+        assertTrue("the map never painted any map content, colours=$colours", colours > 40)
     }
 
     @Test
@@ -82,10 +85,21 @@ class MapOnlineTest {
         assertTrue("Point A showed no coordinates: '" + pointA + "'", pointA.contains(","))
     }
 
-    private fun countFiles(dir: File?): Int {
-        if (dir == null || !dir.exists()) return 0
-        var count = 0
-        dir.walkTopDown().forEach { if (it.isFile) count++ }
-        return count
+    /** How many different colours the map area holds: a blank map holds one. */
+    private fun coloursOnTheMap(): Int {
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val seen = HashSet<Int>()
+        val stepX = (bitmap.width / 60).coerceAtLeast(1)
+        val stepY = (bitmap.height / 60).coerceAtLeast(1)
+        var y = bitmap.height / 6
+        while (y < bitmap.height * 5 / 6) {
+            var x = 0
+            while (x < bitmap.width) {
+                seen.add(bitmap.getPixel(x, y))
+                x += stepX
+            }
+            y += stepY
+        }
+        return seen.size
     }
 }

@@ -349,26 +349,27 @@ private fun shareTarget(state: UiState): Triple<String?, Double, Double>? {
 @Composable
 private fun SearchBar(hint: String, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth().testTag("search-field").clickable { onClick() }
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("search-field").clickable { onClick() }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 Icons.Filled.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                tint = com.pointtracker.online.ui.theme.InkSoft,
+                modifier = Modifier.size(22.dp)
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 hint,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = com.pointtracker.online.ui.theme.InkSoft,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -381,11 +382,11 @@ private fun MapButton(
     tag: String,
     description: String,
     icon: ImageVector? = null,
-    size: androidx.compose.ui.unit.Dp = 38.dp,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
     onClick: () -> Unit
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        color = MaterialTheme.colorScheme.surface,
         shape = CircleShape,
         shadowElevation = 3.dp,
         modifier = Modifier.size(size)
@@ -398,7 +399,12 @@ private fun MapButton(
             contentAlignment = Alignment.Center
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
+                Icon(
+                    icon,
+                    contentDescription = description,
+                    tint = com.pointtracker.online.ui.theme.InkSoft,
+                    modifier = Modifier.size(21.dp)
+                )
             } else {
                 Text(
                     label,
@@ -512,18 +518,18 @@ private fun PlaceSheet(
     }
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         modifier = Modifier.fillMaxWidth().testTag("place-sheet")
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .width(34.dp)
+                        .width(32.dp)
                         .height(4.dp)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape)
+                        .background(com.pointtracker.online.ui.theme.Hairline, CircleShape)
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -532,8 +538,8 @@ private fun PlaceSheet(
                     Text(
                         label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontWeight = FontWeight.SemiBold
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
                     )
                     Text(
                         headline,

@@ -20,33 +20,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
-val PointBlue = Color(0xFF0B5FA5)
-val PointBlueDark = Color(0xFF0A4C84)
-val PointTeal = Color(0xFF0E9F8E)
-val PointAmber = Color(0xFFE0A100)
-val PointRed = Color(0xFFD32F2F)
-val PointGreen = Color(0xFF2E7D32)
-val PointPurple = Color(0xFF6A1B9A)
+val PointBlue = Color(0xFF1A73E8)
+val PointBlueDark = Color(0xFF1765CC)
+val PointTeal = Color(0xFF188038)
+val PointAmber = Color(0xFFF9AB00)
+val PointRed = Color(0xFFEA4335)
+val PointGreen = Color(0xFF188038)
+val PointPurple = Color(0xFF9334E6)
 
-val SurfaceLight = Color(0xFFF7F9FB)
+/** Google Maps' own greys: ink, secondary ink, hairlines and the paper the map sits on. */
+val Ink = Color(0xFF202124)
+val InkSoft = Color(0xFF5F6368)
+val Hairline = Color(0xFFDADCE0)
+
+val SurfaceLight = Color(0xFFF8F9FA)
 val SurfaceDark = Color(0xFF11161C)
 
 private val LightColors = lightColorScheme(
     primary = PointBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E6F5),
-    onPrimaryContainer = Color(0xFF04243F),
-    secondary = PointTeal,
+    primaryContainer = Color(0xFFD2E3FC),
+    onPrimaryContainer = Color(0xFF174EA6),
+    secondary = InkSoft,
     onSecondary = Color.White,
     tertiary = PointAmber,
     background = SurfaceLight,
-    onBackground = Color(0xFF15202B),
+    onBackground = Ink,
     surface = Color.White,
-    onSurface = Color(0xFF15202B),
-    surfaceVariant = Color(0xFFE6ECF2),
-    onSurfaceVariant = Color(0xFF44525F),
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFF1F3F4),
+    onSurfaceVariant = InkSoft,
     error = PointRed,
-    outline = Color(0xFFB6C2CE)
+    outline = Hairline
 )
 
 private val DarkColors = darkColorScheme(
@@ -68,13 +73,13 @@ private val DarkColors = darkColorScheme(
 )
 
 private val AppTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Normal),
+    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Normal),
     titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = 15.sp),
-    bodyMedium = TextStyle(fontSize = 13.5.sp),
-    labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp)
+    bodyMedium = TextStyle(fontSize = 14.sp),
+    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
 )
 
 @Composable
@@ -104,4 +109,4 @@ fun PointTrackerTheme(
 @Composable
 fun defaultDark(): Boolean = isSystemInDarkTheme()
 
-val CardCorner = 18.dp
+val CardCorner = 16.dp

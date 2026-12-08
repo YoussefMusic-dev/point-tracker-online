@@ -58,6 +58,6 @@ class GeoTest {
         val n = 1 shl 15
         assertTrue(x in 0 until n)
         assertTrue(y in 0 until n)
-        assertTrue(TileProbe.tileUrl(30.0444, 31.2357).startsWith("https://tile.openstreetmap.org/15/"))
+        assertTrue(TileProbe.tileUrl(30.0444, 31.2357).startsWith("https://tiles.openfreemap.org/"))
     }
 }

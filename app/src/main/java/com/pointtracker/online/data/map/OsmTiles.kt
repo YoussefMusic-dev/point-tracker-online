@@ -9,31 +9,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.tan
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.util.MapTileIndex
-
-/**
- * The OpenStreetMap standard raster tiles: free, no account, no API key, no billing.
- *
- * The tile usage policy asks for a unique user agent, visible attribution and a local cache, and
- * forbids prefetching. The user agent is set once in [PointTrackerOnlineApp], the attribution is
- * drawn on the map, and the app never downloads tiles the user is not looking at.
- */
-class OsmStandardTileSource : OnlineTileSourceBase(
-    "OSM Standard",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf(PointTrackerOnlineApp.TILE_URL)
-) {
-    override fun getTileURLString(pMapTileIndex: Long): String {
-        val z = MapTileIndex.getZoom(pMapTileIndex)
-        val x = MapTileIndex.getX(pMapTileIndex)
-        val y = MapTileIndex.getY(pMapTileIndex)
-        return baseUrl + z + "/" + x + "/" + y + mImageFilenameEnding
-    }
-}
 
 data class ProbeResult(
     val ok: Boolean,
@@ -59,10 +34,7 @@ object TileProbe {
         return Pair(x, y)
     }
 
-    fun tileUrl(lat: Double, lon: Double, z: Int = 15): String {
-        val (x, y) = tileXY(lat, lon, z)
-        return PointTrackerOnlineApp.TILE_URL + z + "/" + x + "/" + y + ".png"
-    }
+    fun tileUrl(lat: Double, lon: Double, z: Int = 15): String = PointTrackerOnlineApp.TILE_URL
 
     suspend fun probe(lat: Double, lon: Double, z: Int = 15, timeoutMs: Int = 8000): ProbeResult =
         withContext(Dispatchers.IO) {
@@ -76,7 +48,7 @@ object TileProbe {
                     instanceFollowRedirects = true
                     requestMethod = "GET"
                     setRequestProperty("User-Agent", PointTrackerOnlineApp.USER_AGENT)
-                    setRequestProperty("Accept", "image/png,image/*;q=0.8")
+                    setRequestProperty("Accept", "application/json")
                 }
                 val code = conn.responseCode
                 val bytes = conn.inputStream.use { it.readBytes() }

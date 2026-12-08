@@ -4,22 +4,25 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.pointtracker.online.data.db.SavedPlace
-import com.pointtracker.online.data.map.OsmStandardTileSource
 import com.pointtracker.online.ui.PointB
-import org.osmdroid.events.MapListener
-import org.osmdroid.events.ScrollEvent
-import org.osmdroid.events.ZoomEvent
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polyline
+import org.maplibre.android.MapLibre
+import org.maplibre.android.annotations.IconFactory
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolylineOptions
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
 
 /** Lets the screen move the real map and read where it is pointing. */
 class MapHandle {
@@ -29,31 +32,33 @@ class MapHandle {
     var onTap: ((Double, Double) -> Unit)? = null
 
     fun centre(): Pair<Double, Double>? {
-        val view = mapView ?: return null
-        val point = view.mapCenter ?: return null
-        return Pair(point.latitude, point.longitude)
+        val position = mapView?.cameraPosition ?: return null
+        return Pair(position.target.latitude, position.target.longitude)
     }
 
-    fun zoomLevel(): Double = mapView?.zoomLevelDouble ?: 15.0
+    fun zoomLevel(): Double = mapView?.cameraPosition?.zoom ?: 15.0
 
     fun moveTo(lat: Double, lon: Double) {
-        val view = mapView ?: return
-        view.controller.setCenter(GeoPoint(lat, lon))
-        view.invalidate()
+        val map = mapView ?: return
+        map.cameraPosition = CameraPosition.Builder()
+            .target(LatLng(lat, lon))
+            .zoom(map.cameraPosition?.zoom ?: 15.0)
+            .build()
     }
 
     fun zoomIn() {
-        mapView?.controller?.zoomIn()
+        mapView?.animateCamera(CameraUpdateFactory.zoomIn(), 220)
     }
 
     fun zoomOut() {
-        mapView?.controller?.zoomOut()
+        mapView?.animateCamera(CameraUpdateFactory.zoomOut(), 220)
     }
 }
 
 /**
- * The online map. Tiles come from the OpenStreetMap tile server over the internet; nothing is
- * downloaded in advance and nothing is stored except the normal tile cache the tile policy asks for.
+ * The online map. The tiles are OpenStreetMap data served as vector tiles by OpenFreeMap's free
+ * public instance, drawn with this app's own style file, so the look is ours and nothing is
+ * downloaded ahead of time.
  */
 @Composable
 fun OnlineMap(
@@ -80,53 +85,71 @@ fun OnlineMap(
         handle.onTap = onTap
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            MapLibre.getInstance(ctx)
             MapView(ctx).apply {
-                setTileSource(OsmStandardTileSource())
-                setMultiTouchControls(true)
-                setUseDataConnection(true)
-                minZoomLevel = 3.0
-                maxZoomLevel = 19.0
-                controller.setZoom(initialZoom)
-                controller.setCenter(GeoPoint(initialLat, initialLon))
-                addMapListener(object : MapListener {
-                    override fun onScroll(event: ScrollEvent?): Boolean {
-                        val centre = mapCenter
-                        if (centre != null) {
-                            handle.onCentreChanged?.invoke(centre.latitude, centre.longitude, zoomLevelDouble)
-                        }
-                        return false
+                onCreate(null)
+                onStart()
+                onResume()
+                getMapAsync { map ->
+                    map.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(initialLat, initialLon))
+                        .zoom(initialZoom)
+                        .build()
+                    map.setStyle(Style.Builder().fromUri("asset://map_style.json")) {
+                        drawOverlays(ctx, map, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
                     }
-
-                    override fun onZoom(event: ZoomEvent?): Boolean {
-                        val centre = mapCenter
-                        if (centre != null) {
-                            handle.onCentreChanged?.invoke(centre.latitude, centre.longitude, zoomLevelDouble)
-                        }
-                        return false
+                    map.addOnCameraIdleListener {
+                        val position = map.cameraPosition
+                        handle.onCentreChanged?.invoke(
+                            position.target.latitude,
+                            position.target.longitude,
+                            position.zoom
+                        )
                     }
-                })
-                overlays.add(
-                    MapEventsOverlay(object : org.osmdroid.events.MapEventsReceiver {
-                        override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                            if (p != null) handle.onTap?.invoke(p.latitude, p.longitude)
-                            return false
-                        }
-                        override fun longPressHelper(p: GeoPoint?): Boolean {
-                            if (p != null) handle.onLongPress?.invoke(p.latitude, p.longitude)
-                            return true
-                        }
-                    })
-                )
+                    map.addOnMapClickListener { point ->
+                        handle.onTap?.invoke(point.latitude, point.longitude)
+                        false
+                    }
+                    map.addOnMapLongClickListener { point ->
+                        handle.onLongPress?.invoke(point.latitude, point.longitude)
+                        true
+                    }
+                }
                 handle.mapView = this
             }
         },
         update = { view ->
-            drawOverlays(view, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
+            val map = view.map ?: return@AndroidView
+            if (map.style == null) return@AndroidView
+            drawOverlays(view.context, map, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
         }
     )
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val view = handle.mapView ?: return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_START -> view.onStart()
+                Lifecycle.Event.ON_RESUME -> view.onResume()
+                Lifecycle.Event.ON_PAUSE -> view.onPause()
+                Lifecycle.Event.ON_STOP -> view.onStop()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            handle.mapView?.onPause()
+            handle.mapView?.onStop()
+            handle.mapView?.onDestroy()
+            handle.mapView = null
+        }
+    }
 
     LaunchedEffect(recentreToken) {
         if (recentreToken > 0 && pointA != null) {
@@ -136,7 +159,8 @@ fun OnlineMap(
 }
 
 private fun drawOverlays(
-    view: MapView,
+    context: Context,
+    map: org.maplibre.android.maps.MapLibreMap,
     places: List<SavedPlace>,
     pointA: Pair<Double, Double>?,
     pointB: PointB?,
@@ -145,96 +169,75 @@ private fun drawOverlays(
     aChosen: Boolean,
     livePoint: Pair<Double, Double>?
 ) {
-    val events = view.overlays.firstOrNull()
-    view.overlays.clear()
-    if (events != null) view.overlays.add(events)
+    map.clear()
+    val icons = IconFactory.getInstance(context)
 
-    // The walking route: a dotted blue line along the streets, the way a person reads a walking
+    // The walking route: a solid blue line along the streets, the way a person reads a walking
     // route at a glance. Drawn first so the two points sit on top of it.
     if (route.size >= 2) {
-        val path = Polyline(view)
-        path.setPoints(route.map { GeoPoint(it.first, it.second) })
-        path.outlinePaint.color = android.graphics.Color.parseColor("#1565C0")
-        path.outlinePaint.strokeWidth = 12f
-        path.outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
-        path.outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
-        path.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f, 20f), 0f)
-        path.infoWindow = null
-        view.overlays.add(path)
+        val line = PolylineOptions()
+            .addAll(route.map { LatLng(it.first, it.second) })
+            .color(android.graphics.Color.parseColor("#1A73E8"))
+            .width(7f)
+        map.addPolyline(line)
 
-        // A small pill on the route with the walking time, like a sign on the pavement.
         if (!routeLabel.isNullOrBlank()) {
-            val pill = Marker(view)
             val middle = route[route.size / 2]
-            pill.position = GeoPoint(middle.first, middle.second)
-            pill.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            pill.icon = pillDrawable(view.context, routeLabel)
-            pill.title = null
-            pill.infoWindow = null
-            view.overlays.add(pill)
+            val pill = MarkerOptions()
+                .position(LatLng(middle.first, middle.second))
+                .icon(icons.fromDrawable(pillDrawable(context, routeLabel)))
+            map.addMarker(pill)
         }
     }
 
-    // The straight line from A to B, dashed so it never reads as the walking route.
+    // The straight line from A to B, thinner and lighter so it never reads as the walking route.
     if (pointA != null && pointB != null) {
-        val line = Polyline(view)
-        line.setPoints(listOf(GeoPoint(pointA.first, pointA.second), GeoPoint(pointB.lat, pointB.lon)))
-        line.outlinePaint.color = android.graphics.Color.parseColor("#0B5FA5")
-        line.outlinePaint.strokeWidth = 6f
-        line.outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 12f), 0f)
-        line.infoWindow = null
-        view.overlays.add(line)
+        map.addPolyline(
+            PolylineOptions()
+                .add(LatLng(pointA.first, pointA.second))
+                .add(LatLng(pointB.lat, pointB.lon))
+                .color(android.graphics.Color.parseColor("#8AB4F8"))
+                .width(4f)
+        )
     }
 
     for (place in places) {
-        val marker = Marker(view)
-        marker.position = GeoPoint(place.lat, place.lon)
-        marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-        marker.icon = dot(view.context, android.graphics.Color.parseColor("#6A1B9A"), 16)
-        marker.title = place.name
-        marker.infoWindow = null
-        view.overlays.add(marker)
+        map.addMarker(
+            MarkerOptions()
+                .position(LatLng(place.lat, place.lon))
+                .icon(icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#9334E6"), 16)))
+        )
     }
 
     // Where he actually is, always, even when Point A is a point he picked himself.
     if (aChosen && livePoint != null) {
-        val me = Marker(view)
-        me.position = GeoPoint(livePoint.first, livePoint.second)
-        me.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-        me.icon = dot(view.context, android.graphics.Color.parseColor("#1E88E5"), 18)
-        me.title = "you"
-        me.infoWindow = null
-        view.overlays.add(me)
+        map.addMarker(
+            MarkerOptions()
+                .position(LatLng(livePoint.first, livePoint.second))
+                .icon(icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#1A73E8"), 18)))
+        )
     }
 
     // The destination: the red teardrop pin everyone reads as "the place I am going to".
     if (pointB != null) {
-        val marker = Marker(view)
-        marker.position = GeoPoint(pointB.lat, pointB.lon)
-        marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-        marker.icon = pin(view.context, android.graphics.Color.parseColor("#D32F2F"), 30)
-        marker.title = "B"
-        marker.infoWindow = null
-        view.overlays.add(marker)
+        map.addMarker(
+            MarkerOptions()
+                .position(LatLng(pointB.lat, pointB.lon))
+                .icon(icons.fromDrawable(pin(context, android.graphics.Color.parseColor("#EA4335"), 30)))
+        )
     }
 
     if (pointA != null) {
-        val marker = Marker(view)
-        marker.position = GeoPoint(pointA.first, pointA.second)
-        if (aChosen) {
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            marker.icon = pin(view.context, android.graphics.Color.parseColor("#EF6C00"), 30)
-            marker.title = "A chosen"
-        } else {
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-            marker.icon = dot(view.context, android.graphics.Color.parseColor("#2E7D32"), 24)
-            marker.title = "A"
-        }
-        marker.infoWindow = null
-        view.overlays.add(marker)
+        val chosen = aChosen
+        map.addMarker(
+            MarkerOptions()
+                .position(LatLng(pointA.first, pointA.second))
+                .icon(
+                    if (chosen) icons.fromDrawable(pin(context, android.graphics.Color.parseColor("#F9AB00"), 30))
+                    else icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#188038"), 24))
+                )
+        )
     }
-
-    view.invalidate()
 }
 
 /** A teardrop map pin: round head with a white ring, point at the bottom on the place itself. */
@@ -278,12 +281,12 @@ private fun pin(context: Context, color: Int, sizeDp: Int): Drawable {
 private fun pillDrawable(context: Context, text: String): Drawable {
     val density = context.resources.displayMetrics.density
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#0B3D91")
-        textSize = 13f * context.resources.displayMetrics.scaledDensity
+        color = android.graphics.Color.parseColor("#3C4043")
+        textSize = 12f * context.resources.displayMetrics.scaledDensity
         typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
-    val padH = 10f * density
-    val padV = 6f * density
+    val padH = 9f * density
+    val padV = 5f * density
     val width = (paint.measureText(text) + padH * 2f).coerceAtLeast(20f)
     val metrics = paint.fontMetrics
     val height = ((metrics.descent - metrics.ascent) + padV * 2f).coerceAtLeast(20f)
@@ -297,9 +300,9 @@ private fun pillDrawable(context: Context, text: String): Drawable {
     }
     canvas.drawRoundRect(0f, 0f, width, height, radius, radius, background)
     val border = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.parseColor("#1565C0")
+        color = android.graphics.Color.parseColor("#DADCE0")
         style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 2f * density
+        strokeWidth = 1.5f * density
     }
     canvas.drawRoundRect(0f, 0f, width, height, radius, radius, border)
     canvas.drawText(text, padH, padV - metrics.ascent, paint)
