@@ -71,9 +71,10 @@ class ShellShotsTest {
             compose.onNodeWithTag("search-input").performTextInput("Talaat Harb")
             compose.waitForIdle()
             compose.onNodeWithTag("search-submit").performClick()
-            compose.waitUntil(40_000) {
+            // Wait for a real answer, not the "Searching" line.
+            compose.waitUntil(60_000) {
                 compose.onAllNodesWithTag("search-result").fetchSemanticsNodes().isNotEmpty() ||
-                    Ui.textOfTag(compose, "search-status").isNotBlank()
+                    Ui.textOfTag(compose, "search-status").let { it.isNotBlank() && !it.contains("Searching") }
             }
         }
         shot("22-search-results")
