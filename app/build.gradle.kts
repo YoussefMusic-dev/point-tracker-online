@@ -17,6 +17,13 @@ android {
         versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "ar")
+        // One architecture on request, for a much smaller download:
+        //   ./gradlew :app:assembleRelease -Pabi=arm64-v8a
+        // Without the property the build is unchanged and carries every architecture.
+        val onlyAbi = (project.findProperty("abi") as String?)?.trim()
+        if (!onlyAbi.isNullOrBlank()) {
+            ndk { abiFilters += onlyAbi.split(",").map { it.trim() } }
+        }
     }
 
     signingConfigs {
