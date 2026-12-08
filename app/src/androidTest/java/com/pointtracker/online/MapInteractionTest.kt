@@ -124,7 +124,7 @@ class MapInteractionTest {
 
         // A long press well away from the phone's own position puts Point B somewhere far enough
         // that the line between the two points is visible on screen.
-        Gestures.longPress(cx - 90, cy - 90)
+        Gestures.longPress(cx - 90, cy + 60)
         compose.waitForIdle()
         Thread.sleep(2500)
 
@@ -224,7 +224,7 @@ class MapInteractionTest {
         val (cx, cy) = mapCentre()
 
         // A destination first, away from where he is standing.
-        Gestures.longPress(cx - 90, cy - 90)
+        Gestures.longPress(cx - 90, cy + 60)
         compose.waitForIdle()
         Thread.sleep(1500)
         val livePointA = Ui.textOfTag(compose, "point-a")
@@ -237,7 +237,7 @@ class MapInteractionTest {
         Thread.sleep(500)
 
         // Somewhere else entirely on the map.
-        Gestures.longPress(cx + 95, cy - 60)
+        Gestures.longPress(cx + 95, cy + 90)
         compose.waitForIdle()
         Thread.sleep(4000)
 

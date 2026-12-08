@@ -50,6 +50,10 @@ class PlaceSearchTest {
     private fun openSearch() {
         compose.onNodeWithTag("search-field").performClick()
         compose.waitForIdle()
+        // The overlay composes on the next frame; wait for it rather than assuming it.
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("search-input").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun submit(query: String) {
@@ -125,10 +129,9 @@ class PlaceSearchTest {
     fun aSearchResultCanBecomeTheStart() {
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         openSearch()
-        assertTrue(
-            "the search screen has no way to say the result is the start of the trip",
+        compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("end-from").fetchSemanticsNodes().isNotEmpty()
-        )
+        }
         compose.onNodeWithTag("end-from").performClick()
         submit("Ramses Station")
         assumeTrue("the search server did not answer from this runner", resultsCameBack())
