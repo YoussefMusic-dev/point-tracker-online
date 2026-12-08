@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -783,6 +784,7 @@ private fun PlaceSheet(
 private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) {
         try {
             focus.requestFocus()
@@ -804,13 +806,23 @@ private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit)
                     singleLine = true,
                     placeholder = { Text(tr("Place or street name", "اسم مكان أو شارع")) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { vm.search(text) }),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        // The keyboard goes away so the results have the whole screen.
+                        focusManager.clearFocus()
+                        vm.search(text)
+                    }),
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(focus)
                         .testTag("search-input")
                 )
-                TextButton(onClick = { vm.search(text) }, modifier = Modifier.testTag("search-submit")) {
+                TextButton(
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.search(text)
+                    },
+                    modifier = Modifier.testTag("search-submit")
+                ) {
                     Text(tr("Search", "بحث"))
                 }
             }

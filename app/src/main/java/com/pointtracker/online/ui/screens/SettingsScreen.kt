@@ -131,7 +131,6 @@ fun SettingsScreen(state: UiState, vm: AppViewModel) {
         SectionCard(title = tr("Place search", "بحث الأماكن")) {
             KeyValueRow(tr("Search source", "مصدر البحث"), "OpenStreetMap Nominatim")
             KeyValueRow(tr("Sign-up or key needed", "تسجيل أو مفتاح مطلوب"), tr("No", "لا"))
-            KeyValueRow(tr("Cost", "التكلفة"), tr("Free", "مجاني"))
             KeyValueRow(tr("Requests", "الطلبات"), tr("one a second at most", "طلب واحد في الثانية كحد أقصى"))
             Spacer(Modifier.height(6.dp))
             Text(
