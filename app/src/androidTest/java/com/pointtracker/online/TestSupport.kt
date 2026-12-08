@@ -68,6 +68,27 @@ object Shots {
         println(text)
     }
 
+    /**
+     * The same picture, but the answer matters: true only when the frame really has cartography on
+     * it. Used where a blank frame would be mistaken for the app failing to draw.
+     */
+    fun capturePaintedStrict(name: String, attempts: Int = 10): Boolean {
+        var last: Bitmap? = null
+        repeat(attempts) {
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            last = bitmap
+            if (mapPainted(bitmap)) {
+                write(name, bitmap)
+                return true
+            }
+            println("the map was not painted yet for $name, taking the picture again")
+            Thread.sleep(1_500)
+        }
+        write(name, last!!)
+        println("the map never painted for $name")
+        return false
+    }
+
     private fun write(name: String, bitmap: Bitmap): File {
         val file = File(dir, "$name.png")
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }

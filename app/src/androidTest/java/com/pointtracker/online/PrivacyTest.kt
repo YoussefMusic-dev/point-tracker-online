@@ -40,6 +40,12 @@ class PrivacyTest {
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         Thread.sleep(2500)
 
+        // The same map area with sharing on, painted, so the pair can be compared.
+        assertTrue(
+            "the map did not paint with position sharing on",
+            Shots.capturePaintedStrict("30-sharing-on")
+        )
+
         // Turn sharing off, the way a person would: in Settings.
         Ui.openTab(compose, 2)
         compose.waitUntil(10_000) {
@@ -61,7 +67,12 @@ class PrivacyTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("privacy-note").fetchSemanticsNodes().isNotEmpty()
         }
-        Shots.capture("30-sharing-off")
+        // The map must still draw with sharing off: the tile server sees the area being looked at,
+        // never his position, so nothing about the switch should starve the map.
+        assertTrue(
+            "the map did not paint with position sharing off",
+            Shots.capturePaintedStrict("30-sharing-off")
+        )
 
         // An answer that was already on its way when the switch went off must not land on the
         // sheet, so give it a moment to be dropped.
