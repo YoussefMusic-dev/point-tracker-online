@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,6 +125,49 @@ fun SettingsScreen(state: UiState, vm: AppViewModel) {
             Spacer(Modifier.height(6.dp))
             Button(onClick = { vm.probeNow() }, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("Check the map server now", "افحص خادم الخريطة الآن"))
+            }
+        }
+
+        SectionCard(title = tr("Place search", "بحث الأماكن")) {
+            KeyValueRow(tr("Search source", "مصدر البحث"), "OpenStreetMap Nominatim")
+            KeyValueRow(tr("Account or key needed", "حساب أو مفتاح مطلوب"), tr("No", "لا"))
+            KeyValueRow(tr("Cost", "التكلفة"), tr("Free", "مجاني"))
+            KeyValueRow(tr("Requests", "الطلبات"), tr("one a second at most", "طلب واحد في الثانية كحد أقصى"))
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tr(
+                    "A search runs only when you tap Search, never while you type, because the place server does not allow search-as-you-type. Results already found are kept on the phone.",
+                    "البحث يعمل فقط عند الضغط على بحث وليس أثناء الكتابة، لأن خادم الأماكن لا يسمح بالبحث أثناء الكتابة. النتائج السابقة محفوظة على الهاتف."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            var server by remember { mutableStateOf(vm.searchServerUrl()) }
+            OutlinedTextField(
+                value = server,
+                onValueChange = { server = it },
+                label = { Text(tr("Search server address", "عنوان خادم البحث")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("search-server")
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { vm.setSearchServer(server) },
+                    modifier = Modifier.weight(1f).testTag("search-server-save")
+                ) {
+                    Text(tr("Save address", "احفظ العنوان"))
+                }
+                Button(
+                    onClick = {
+                        server = "https://nominatim.openstreetmap.org/search"
+                        vm.setSearchServer(server)
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(tr("Use the official one", "استخدم الرسمي"))
+                }
             }
         }
 

@@ -33,6 +33,7 @@ import com.pointtracker.online.ui.AppViewModel
 import com.pointtracker.online.ui.UiState
 import com.pointtracker.online.ui.components.ConfirmDialog
 import com.pointtracker.online.ui.components.EmptyState
+import com.pointtracker.online.ui.components.PlaceEditor
 import com.pointtracker.online.ui.components.SectionCard
 import com.pointtracker.online.ui.components.TextEntryDialog
 import com.pointtracker.online.ui.ltr
@@ -42,7 +43,7 @@ import com.pointtracker.online.ui.tr
 fun PlacesScreen(state: UiState, vm: AppViewModel) {
     var query by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<SavedPlace?>(null) }
+    var editing by remember { mutableStateOf<SavedPlace?>(null) }
     var deleting by remember { mutableStateOf<SavedPlace?>(null) }
 
     val pointA = state.pointA
@@ -114,7 +115,7 @@ fun PlacesScreen(state: UiState, vm: AppViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { vm.setPointBFromPlace(place) }
+                                .clickable { editing = place }
                                 .testTag("place-row-" + place.id)
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -160,8 +161,11 @@ fun PlacesScreen(state: UiState, vm: AppViewModel) {
                             ) {
                                 Text(tr("Set as B", "اجعله ب"), style = MaterialTheme.typography.labelLarge)
                             }
-                            OutlinedButton(onClick = { renaming = place }, modifier = Modifier.weight(1f)) {
-                                Text(tr("Rename", "تعديل الاسم"), style = MaterialTheme.typography.labelLarge)
+                            OutlinedButton(
+                                onClick = { editing = place },
+                                modifier = Modifier.weight(1f).testTag("edit-" + place.id)
+                            ) {
+                                Text(tr("Edit", "تعديل"), style = MaterialTheme.typography.labelLarge)
                             }
                             TextButton(onClick = { deleting = place }) {
                                 Text(
@@ -190,17 +194,18 @@ fun PlacesScreen(state: UiState, vm: AppViewModel) {
         )
     }
 
-    renaming?.let { place ->
-        TextEntryDialog(
-            title = tr("Rename place", "تعديل اسم المكان"),
-            initial = place.name,
-            label = tr("Name", "الاسم"),
-            confirmLabel = tr("Save", "حفظ"),
-            onConfirm = { name ->
-                if (name.isNotBlank()) vm.updatePlace(place.copy(name = name.trim()))
-                renaming = null
+    editing?.let { place ->
+        PlaceEditor(
+            place = place,
+            onSave = { updated ->
+                vm.updatePlace(updated)
+                editing = null
             },
-            onDismiss = { renaming = null }
+            onDelete = {
+                vm.deletePlace(place)
+                editing = null
+            },
+            onClose = { editing = null }
         )
     }
 

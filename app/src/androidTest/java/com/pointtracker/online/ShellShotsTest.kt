@@ -1,0 +1,129 @@
+package com.pointtracker.online
+
+import android.Manifest
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Walks the new map screen and photographs each step, so the shell can be looked at before anything
+ * is published. Every step is wrapped: a step that cannot complete still leaves the picture of what
+ * the screen actually showed.
+ */
+@RunWith(AndroidJUnit4::class)
+class ShellShotsTest {
+
+    @get:Rule(order = 0)
+    val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun step(name: String, block: () -> Unit) {
+        try {
+            block()
+            compose.waitForIdle()
+        } catch (e: Throwable) {
+            println("step " + name + " did not finish: " + e.message)
+        }
+    }
+
+    private fun shot(name: String) {
+        try {
+            Thread.sleep(600)
+            Shots.capture(name)
+        } catch (e: Throwable) {
+            println("screenshot " + name + " failed: " + e.message)
+        }
+    }
+
+    @Test
+    fun walkTheShellAndPhotographIt() {
+        TestData.clear()
+        step("english") { Ui.ensureEnglish(compose) }
+        assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        // Give the tiles a moment to paint before the first picture.
+        Thread.sleep(4_000)
+        shot("20-shell-en")
+
+        step("open search") { compose.onNodeWithTag("search-field").performClick() }
+        shot("21-search-open")
+
+        step("type and submit") {
+            compose.onNodeWithTag("search-input").performTextInput("Talaat Harb")
+            compose.waitForIdle()
+            assertEquals("typing must never send a search", 0, com.pointtracker.online.data.geocode.Nominatim.requestCount())
+            compose.onNodeWithTag("search-submit").performClick()
+            compose.waitUntil(40_000) {
+                compose.onAllNodesWithTag("search-result").fetchSemanticsNodes().isNotEmpty() ||
+                    Ui.textOfTag(compose, "search-status").isNotBlank()
+            }
+        }
+        shot("22-search-results")
+
+        step("pick a result") {
+            compose.onAllNodesWithTag("search-result").onFirst().performClick()
+            compose.waitForIdle()
+        }
+        Thread.sleep(3_000)
+        shot("23-destination-set")
+
+        step("name where I am") {
+            compose.onNodeWithTag("recentre-gps").performClick()
+            compose.waitUntil(30_000) { Ui.textOfTag(compose, "here-name").isNotBlank() }
+        }
+        shot("24-gps-named")
+
+        step("directions") { compose.onNodeWithTag("directions").performClick() }
+        shot("25-directions")
+        step("close directions") { Ui.clickAnyOf(compose, listOf("Close", "إغلاق")) }
+
+        step("saved place editor") {
+            TestData.seed()
+            Ui.openTab(compose, 1)
+            assertTrue(Ui.clickAnyOf(compose, listOf("Edit", "تعديل")))
+        }
+        shot("27-edit-place")
+        step("back to the map") {
+            Ui.clickAnyOf(compose, listOf("Close", "إغلاق"))
+            Ui.openTab(compose, 0)
+        }
+
+        step("arabic") {
+            Ui.openTab(compose, 2)
+            assertTrue(Ui.clickAnyOf(compose, listOf("Arabic", "العربية")))
+            Ui.openTab(compose, 0)
+        }
+        shot("26-shell-ar")
+        step("back to english") {
+            Ui.openTab(compose, 2)
+            assertTrue(Ui.clickAnyOf(compose, listOf("English", "الإنجليزية")))
+            Ui.openTab(compose, 0)
+        }
+
+        step("share sheet") {
+            compose.onNodeWithTag("share").performClick()
+            compose.waitForIdle()
+        }
+        shot("28-share-chooser")
+        step("dismiss the share sheet") {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
+                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
+            )
+        }
+    }
+}

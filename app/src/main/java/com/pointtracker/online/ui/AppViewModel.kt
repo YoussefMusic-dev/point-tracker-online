@@ -14,6 +14,11 @@ import com.pointtracker.online.data.db.SavedPlace
 import com.pointtracker.online.data.db.UserSettings
 import com.pointtracker.online.data.map.ProbeResult
 import com.pointtracker.online.data.map.TileProbe
+import com.pointtracker.online.data.geocode.GeoResult
+import com.pointtracker.online.data.geocode.GeocodeCache
+import com.pointtracker.online.data.geocode.HereState
+import com.pointtracker.online.data.geocode.Nominatim
+import com.pointtracker.online.data.geocode.SearchState
 import com.pointtracker.online.data.net.NetState
 import com.pointtracker.online.data.net.NetWatcher
 import com.pointtracker.online.data.route.RouteCacheStore
@@ -32,6 +37,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Which end of the trip the next choice fills. */
+enum class TripEnd { FROM, TO }
 
 /** The destination. Its name is what the user chose; the coordinates are never rounded. */
 data class PointB(val name: String, val lat: Double, val lon: Double, val placeId: Long? = null)
@@ -59,7 +67,12 @@ data class UiState(
      * is that chosen point and the screen says so, because the whole point of the app is where he
      * actually is.
      */
-    val chosenA: Pair<Double, Double>? = null
+    val chosenA: Pair<Double, Double>? = null,
+    val search: SearchState = SearchState.Idle,
+    val editingEnd: TripEnd = TripEnd.TO,
+    val startName: String = "",
+    /** The name of the place he is standing in, asked for when he taps the GPS control. */
+    val here: HereState = HereState.Idle
 ) {
     val pointA: LivePosition? get() = location.displayed
 
@@ -88,6 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val engine = LocationEngine(ctx)
     private val prefs = ctx.getSharedPreferences("pointtracker-online", Context.MODE_PRIVATE)
     private val routeCache = RouteCacheStore(ctx)
+    private val geocodeCache = GeocodeCache(ctx)
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -97,6 +111,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var routeJob: Job? = null
     private var routeKey: String? = null
     private var lastRouteRequestAtMs = 0L
+    private var searchJob: Job? = null
+    private var hereJob: Job? = null
+    private var hereAt: Pair<Double, Double>? = null
     private var sensorManager: SensorManager? = null
 
     init {
@@ -128,6 +145,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(location = locationState, permissionGranted = locationState.permissionGranted)
                 }
                 recompute()
+                maybeNameHere()
             }
         }
         viewModelScope.launch {
@@ -161,14 +179,143 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun chooseStartPoint(lat: Double, lon: Double) {
-        _state.update { it.copy(chosenA = Pair(lat, lon)) }
+        _state.update { it.copy(chosenA = Pair(lat, lon), startName = "") }
         recompute()
     }
 
     /** One tap back to the real position, so a chosen A can never be mistaken for it. */
     fun useMyPositionAsStart() {
-        _state.update { it.copy(chosenA = null) }
+        _state.update { it.copy(chosenA = null, startName = "") }
         recompute()
+    }
+
+    // ---- place search ----
+
+    fun setEditingEnd(end: TripEnd) = _state.update { it.copy(editingEnd = end) }
+
+    fun clearSearch() = _state.update { it.copy(search = SearchState.Idle) }
+
+    fun searchServerUrl(): String = prefs.getString("geocode_url", null) ?: Nominatim.DEFAULT_URL
+
+    fun setSearchServer(url: String) {
+        val clean = url.trim()
+        if (clean.isBlank()) prefs.edit().remove("geocode_url").apply()
+        else prefs.edit().putString("geocode_url", clean).apply()
+        Nominatim.baseUrl = searchServerUrl()
+    }
+
+    /**
+     * Runs one search. It is only ever called when the user submits, never while typing: the
+     * Nominatim policy forbids auto-complete outright. A search already answered is served from the
+     * phone and never sent again.
+     */
+    fun search(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.update { it.copy(search = SearchState.Idle) }
+            return
+        }
+        searchJob?.cancel()
+        val language = if (_state.value.arabic) "ar" else "en"
+        val cached = geocodeCache.get(trimmed, language)
+        if (cached != null) {
+            _state.update { it.copy(search = SearchState.Results(trimmed, cached, fromCache = true)) }
+            return
+        }
+        _state.update { it.copy(search = SearchState.Searching) }
+        searchJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { Nominatim.search(trimmed, language) }
+            result.fold(
+                onSuccess = { items ->
+                    geocodeCache.put(trimmed, language, items)
+                    _state.update { it.copy(search = SearchState.Results(trimmed, items, fromCache = false)) }
+                },
+                onFailure = { error ->
+                    _state.update {
+                        it.copy(search = SearchState.Failed(trimmed, error.message ?: "no answer"))
+                    }
+                }
+            )
+        }
+    }
+
+    /** A search result becomes the destination, whichever end was being edited. */
+    fun useResultAsDestination(result: GeoResult) {
+        setPointB(result.name, result.lat, result.lon, null)
+        _state.update { it.copy(editingEnd = TripEnd.TO, search = SearchState.Idle) }
+    }
+
+    /** A search result becomes the start, which is the chosen-Point-A state with its orange label. */
+    fun useResultAsStart(result: GeoResult) {
+        _state.update {
+            it.copy(
+                chosenA = Pair(result.lat, result.lon),
+                startName = result.name,
+                editingEnd = TripEnd.FROM,
+                search = SearchState.Idle
+            )
+        }
+        recompute()
+    }
+
+    // ---- the name of where he is ----
+
+    /** The GPS control names the place he is in as well as bringing the map back to him. */
+    fun nameHere() = requestHereName()
+
+    /**
+     * Asks the place server what this point is called. A point already named on this phone is
+     * answered from the phone; the coordinates are rounded to four decimals before they are sent, so
+     * GPS drift alone never fires a second request. When there is no name the sheet keeps the
+     * coordinates, so it is never blank.
+     */
+    private fun requestHereName() {
+        val position = _state.value.pointA ?: return
+        val language = if (_state.value.arabic) "ar" else "en"
+        val cached = geocodeCache.getHere(position.lat, position.lon, language)
+        if (cached != null) {
+            hereAt = Pair(position.lat, position.lon)
+            _state.update {
+                it.copy(here = HereState.Named(cached.name, cached.address, cached.lat, cached.lon))
+            }
+            return
+        }
+        hereJob?.cancel()
+        _state.update { it.copy(here = HereState.Naming) }
+        hereJob = viewModelScope.launch {
+            val answer = withContext(Dispatchers.IO) {
+                Nominatim.reverse(position.lat, position.lon, language)
+            }
+            answer.fold(
+                onSuccess = { named ->
+                    if (named == null) {
+                        _state.update { it.copy(here = HereState.Failed("this point has no name")) }
+                    } else {
+                        geocodeCache.putHere(position.lat, position.lon, language, named)
+                        hereAt = Pair(position.lat, position.lon)
+                        _state.update {
+                            it.copy(here = HereState.Named(named.name, named.address, named.lat, named.lon))
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    _state.update { it.copy(here = HereState.Failed(error.message ?: "no answer")) }
+                }
+            )
+        }
+    }
+
+    /** The name follows him: after a couple of hundred metres it is no longer his place. */
+    private fun maybeNameHere() {
+        val position = _state.value.pointA ?: return
+        val known = hereAt
+        if (known != null) {
+            val moved = Geo.distanceMeters(known.first, known.second, position.lat, position.lon)
+            if (moved <= 250.0) return
+            hereAt = null
+            _state.update { it.copy(here = HereState.Idle) }
+        }
+        if (_state.value.here is HereState.Idle) requestHereName()
     }
 
     fun freezePointA() = engine.freezePointA()
@@ -363,6 +510,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    init {
+        Nominatim.baseUrl = searchServerUrl()
+    }
+
     private fun startSensors() {
         val manager = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
         sensorManager = manager
@@ -386,6 +537,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         engine.stop()
         probeJob?.cancel()
         routeJob?.cancel()
+        hereJob?.cancel()
         sensorManager?.let { manager ->
             try {
                 manager.unregisterListener(null as SensorEventListener?)

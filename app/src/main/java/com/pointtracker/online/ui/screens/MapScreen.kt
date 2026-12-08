@@ -2,6 +2,7 @@ package com.pointtracker.online.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,17 +14,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,32 +38,59 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pointtracker.online.core.Geo
+import com.pointtracker.online.data.db.SavedPlace
+import com.pointtracker.online.data.geocode.GeoResult
+import com.pointtracker.online.data.geocode.HereState
+import com.pointtracker.online.data.geocode.SearchState
 import com.pointtracker.online.data.net.NetState
 import com.pointtracker.online.data.route.RouteState
+import com.pointtracker.online.data.share.ShareIntent
 import com.pointtracker.online.ui.AppViewModel
+import com.pointtracker.online.ui.TripEnd
 import com.pointtracker.online.ui.UiState
 import com.pointtracker.online.ui.components.MapHandle
 import com.pointtracker.online.ui.components.OnlineMap
+import com.pointtracker.online.ui.components.PlaceEditor
 import com.pointtracker.online.ui.components.TextEntryDialog
 import com.pointtracker.online.ui.ltr
 import com.pointtracker.online.ui.tr
 
+/**
+ * The map screen: the search field sits at the top of the map itself, full width, and the map runs
+ * underneath it. Share, the GPS control and directions float on the right; the bottom sheet names
+ * the place the screen is about.
+ */
 @Composable
 fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit) {
     val handle = remember { MapHandle() }
+    val context = LocalContext.current
     var recentreToken by remember { mutableStateOf(0) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var directionsOpen by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var pickingStart by remember { mutableStateOf(false) }
+    var editingPlace by remember { mutableStateOf<SavedPlace?>(null) }
+
     val pointA = state.pointA
     val pointACoords = pointA?.let { Pair(it.lat, it.lon) }
+    val savedDestination = state.pointB?.placeId?.let { id -> state.places.firstOrNull { it.id == id } }
+    val here = state.here as? HereState.Named
+    // Read outside the click handlers: a string helper needs a composable context.
+    val shareChooser = tr("Share this place", "شارك هذا المكان")
+    val shareSubject = tr("Location", "موقع")
 
     Box(Modifier.fillMaxSize()) {
         OnlineMap(
@@ -93,16 +127,27 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
         )
 
         Column(
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp)
+                .padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            SearchBar(
+                hint = when {
+                    state.editingEnd == TripEnd.FROM -> tr("Search where the trip starts", "ابحث عن بداية الرحلة")
+                    else -> tr("Search a place or street", "ابحث عن مكان أو شارع")
+                },
+                onClick = { searchOpen = true }
+            )
             if (pickingStart) {
                 Card(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFFEF6C00))
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -133,12 +178,41 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
         }
 
         Column(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MapButton("+") { handle.zoomIn() }
-            MapButton("\u2212") { handle.zoomOut() }
-            MapButton("\u25ce") { recentreToken += 1 }
+            MapButton(
+                label = "\u2934",
+                tag = "share",
+                description = tr("Share this place", "شارك هذا المكان")
+            ) {
+                val target = shareTarget(state)
+                if (target != null) {
+                    ShareIntent.show(
+                        context = context,
+                        chooserTitle = shareChooser,
+                        subject = target.first ?: shareSubject,
+                        name = target.first,
+                        lat = target.second,
+                        lon = target.third
+                    )
+                }
+            }
+            MapButton(
+                label = "\u27A4",
+                tag = "directions",
+                description = tr("Directions from and to", "الاتجاهات من وإلى")
+            ) { directionsOpen = true }
+            MapButton(
+                label = "\u25CE",
+                tag = "recentre-gps",
+                description = tr("Back to my position and name it", "عُد إلى موقعي واذكر اسمه")
+            ) {
+                recentreToken += 1
+                vm.nameHere()
+            }
+            MapButton(label = "+", tag = "zoom-in", description = tr("Zoom in", "تكبير")) { handle.zoomIn() }
+            MapButton(label = "\u2212", tag = "zoom-out", description = tr("Zoom out", "تصغير")) { handle.zoomOut() }
         }
 
         Column(
@@ -165,14 +239,55 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                     }
                 }
             }
-            PointCard(
+            PlaceSheet(
                 state = state,
                 vm = vm,
                 onSave = { showSaveDialog = true },
+                onShare = {
+                    val target = shareTarget(state)
+                    if (target != null) {
+                        ShareIntent.show(
+                            context = context,
+                            chooserTitle = shareChooser,
+                            subject = target.first ?: shareSubject,
+                            name = target.first,
+                            lat = target.second,
+                            lon = target.third
+                        )
+                    }
+                },
+                onEdit = savedDestination?.let { place -> { editingPlace = place } },
                 onRecentre = { recentreToken += 1 },
-                onPickStart = { pickingStart = true }
+                onPickStart = { pickingStart = true },
+                onDirections = { directionsOpen = true }
             )
         }
+    }
+
+    if (searchOpen) {
+        SearchOverlay(
+            state = state,
+            vm = vm,
+            onClose = { searchOpen = false }
+        )
+    }
+
+    if (directionsOpen) {
+        DirectionsOverlay(
+            state = state,
+            vm = vm,
+            onClose = { directionsOpen = false },
+            onSearchFrom = {
+                vm.setEditingEnd(TripEnd.FROM)
+                directionsOpen = false
+                searchOpen = true
+            },
+            onSearchTo = {
+                vm.setEditingEnd(TripEnd.TO)
+                directionsOpen = false
+                searchOpen = true
+            }
+        )
     }
 
     if (showSaveDialog) {
@@ -186,6 +301,89 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
             },
             onDismiss = { showSaveDialog = false }
         )
+    }
+
+    editingPlace?.let { place ->
+        PlaceEditor(
+            place = place,
+            onSave = { updated ->
+                vm.updatePlace(updated)
+                editingPlace = null
+            },
+            onDelete = {
+                vm.deletePlace(place)
+                editingPlace = null
+            },
+            onClose = { editingPlace = null }
+        )
+    }
+}
+
+/** What the share sheet carries: the destination if there is one, else where he is. */
+private fun shareTarget(state: UiState): Triple<String?, Double, Double>? {
+    val b = state.pointB
+    if (b != null) return Triple(b.name.takeIf { it.isNotBlank() }, b.lat, b.lon)
+    val named = state.here as? HereState.Named
+    if (named != null) return Triple(named.name, named.lat, named.lon)
+    val a = state.pointA ?: return null
+    return Triple(null, a.lat, a.lon)
+}
+
+@Composable
+private fun SearchBar(hint: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth().testTag("search-field").clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(Modifier.size(16.dp)) {
+                val stroke = Stroke(width = size.width * 0.12f)
+                drawCircle(
+                    color = Color(0xFF5F6368),
+                    radius = size.width * 0.34f,
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.4f, size.height * 0.4f),
+                    style = stroke
+                )
+                drawLine(
+                    color = Color(0xFF5F6368),
+                    start = androidx.compose.ui.geometry.Offset(size.width * 0.66f, size.height * 0.66f),
+                    end = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.95f),
+                    strokeWidth = size.width * 0.12f
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapButton(label: String, tag: String, description: String, onClick: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shape = CircleShape,
+        shadowElevation = 3.dp,
+        modifier = Modifier.size(42.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(tag)
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, fontSize = 18.sp, modifier = Modifier.testTag(tag + "-label"))
+        }
     }
 }
 
@@ -261,171 +459,97 @@ private fun StatusChip(text: String, color: Color, action: String? = null, onAct
     }
 }
 
+/** The bottom sheet. It always names something: the destination, or the place he is standing in. */
 @Composable
-private fun MapButton(label: String, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-        shape = CircleShape,
-        shadowElevation = 2.dp,
-        modifier = Modifier.size(40.dp)
-    ) {
-        TextButton(onClick = onClick, modifier = Modifier.fillMaxSize()) {
-            Text(label, fontSize = 18.sp)
-        }
-    }
-}
-
-@Composable
-private fun PointCard(
+private fun PlaceSheet(
     state: UiState,
     vm: AppViewModel,
     onSave: () -> Unit,
+    onShare: () -> Unit,
+    onEdit: (() -> Unit)?,
     onRecentre: () -> Unit,
-    onPickStart: () -> Unit
+    onPickStart: () -> Unit,
+    onDirections: () -> Unit
 ) {
     val pointA = state.pointA
     val pointB = state.pointB
-    val arabic = state.arabic
-    val arrow = (state.bearingDeg ?: 0.0).toFloat()
-    val heading = state.headingDeg
-    val rotation = if (heading != null) ((arrow - heading) + 360f) % 360f else arrow
+    val here = state.here
+    val named = here as? HereState.Named
+    val walking = state.route as? RouteState.Ready
+
+    val headline = when {
+        pointB != null && pointB.name.isNotBlank() -> pointB.name
+        pointB != null -> ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
+        named != null -> named.name
+        pointA != null -> ltr(Geo.formatLatLon(pointA.lat, pointA.lon))
+        else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
+    }
+    val label = when {
+        pointB != null -> tr("DESTINATION", "الوجهة")
+        named != null -> tr("WHERE YOU ARE", "أين أنت")
+        else -> tr("WHERE YOU ARE", "أين أنت")
+    }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        modifier = Modifier.fillMaxWidth().testTag("place-sheet")
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .width(34.dp)
+                        .height(4.dp)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), CircleShape)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (state.aIsChosen) tr("POINT A \u2014 START YOU CHOSE", "النقطة أ \u2014 بداية اخترتها")
-                        else tr("POINT A \u2014 CURRENT LOCATION", "النقطة أ \u2014 موقعك الحالي"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (state.aIsChosen) Color(0xFFB26A00) else MaterialTheme.colorScheme.secondary,
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = when {
-                            state.activeA != null -> ltr(Geo.formatLatLon(state.activeA!!.first, state.activeA!!.second))
-                            else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag("point-a")
+                        headline,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("sheet-title")
                     )
-                    when {
-                        state.aIsChosen -> Text(
-                            tr(
-                                "a point you picked, not where you are",
-                                "نقطة اخترتها أنت، وليست موقعك الحالي"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFB26A00),
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.testTag("a-chosen-note")
-                        )
-                        pointA != null -> Text(
-                            tr("accuracy ", "الدقة ") + Geo.formatAccuracy(pointA.accuracyM) +
-                                if (state.location.frozen) tr("  \u00b7 frozen", "  \u00b7 مثبّت") else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Canvas(modifier = Modifier.size(34.dp).rotate(rotation)) {
-                        val w = size.width
-                        val h = size.height
-                        val path = Path().apply {
-                            moveTo(w / 2f, 0f)
-                            lineTo(w * 0.85f, h)
-                            lineTo(w / 2f, h * 0.78f)
-                            lineTo(w * 0.15f, h)
-                            close()
-                        }
-                        drawPath(path, Color(0xFF0B5FA5))
-                    }
-                    if (state.bearingDeg != null) {
-                        Text(
-                            ltr(Geo.formatDistance(state.distanceM)),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        if (state.distanceM != null) ltr(Geo.formatDistance(state.distanceM)) else "--",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("distance-value")
+                    )
+                    Text(
+                        tr("from A", "من أ"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-
-            Text(
-                tr("POINT B \u2014 DESTINATION", "النقطة ب \u2014 الوجهة"),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = when {
-                    pointB == null -> tr("No destination chosen yet", "لم تحدد وجهة بعد")
-                    pointB.name.isNotBlank() -> pointB.name + "  " + ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
-                    else -> ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("point-b")
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            val walking = state.route as? RouteState.Ready
-            val destination = if (!pointB?.name.isNullOrBlank()) pointB?.name!! else tr("the destination", "الوجهة")
             if (walking != null) {
-                // The walking route is the headline when there is one; the straight line drops to
-                // a smaller line underneath and stays the fallback when there is not.
                 Text(
                     text = "\uD83D\uDEB6 " + ltr(Geo.formatDistance(walking.route.distanceM)) + "  \u00b7  " +
                         tr(
                             walking.route.minutes.toString() + " min",
                             walking.route.minutes.toString() + " دقيقة"
-                        ),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                        ) + "  \u00b7  " + tr("straight line ", "الخط المستقيم ") +
+                        ltr(Geo.formatDistance(state.distanceM)),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF1565C0),
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("route-value")
                 )
-                Text(
-                    tr("walking route to ", "مسار المشي إلى ") + destination,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = tr("straight line ", "الخط المستقيم ") + ltr(Geo.formatDistance(state.distanceM)) +
-                        if (state.bearingDeg != null) {
-                            "  \u00b7  " + tr("direction ", "الاتجاه ") + bearingLabel(state.bearingDeg, arabic) +
-                                " " + arrowLabel(state.bearingDeg)
-                        } else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("distance-value")
-                )
             } else {
-                Text(
-                    text = ltr(Geo.formatDistance(state.distanceM)),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("distance-value")
-                )
-                Text(
-                    tr("straight line from A to B", "خط مستقيم من أ إلى ب"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (state.bearingDeg != null) {
-                    Text(
-                        tr("direction ", "الاتجاه ") + bearingLabel(state.bearingDeg, arabic) + "  " + arrowLabel(state.bearingDeg),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 when (state.route) {
                     is RouteState.Loading -> Text(
                         tr("Working out the walking route\u2026", "جارٍ حساب مسار المشي\u2026"),
@@ -446,35 +570,133 @@ private fun PointCard(
                 }
             }
 
-            if (state.accuracyWarnings && pointA != null && state.distanceM != null &&
-                pointA.accuracyM > 0f && state.distanceM < pointA.accuracyM
-            ) {
-                Spacer(Modifier.height(4.dp))
+            if (named != null) {
+                Text(
+                    tr("You are near ", "أنت قريب من ") + named.name +
+                        if (named.address.isNotBlank()) "  \u00b7  " + named.address else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("here-name")
+                )
+            } else if (here is HereState.Naming) {
+                Text(
+                    tr("Naming where you are\u2026", "جارٍ معرفة اسم مكانك\u2026"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("here-name")
+                )
+            } else if (here is HereState.Failed && pointB == null) {
                 Text(
                     tr(
-                        "The GPS accuracy is wider than the distance, so the separation between these two points is not reliable right now.",
-                        "دقة إشارة الـGPS أكبر من المسافة نفسها، فالفارق بين النقطتين غير موثوق حاليًا."
+                        "No name for this point right now, so the coordinates stand.",
+                        "لا يوجد اسم لهذه النقطة الآن، فالإحداثيات هي المعروض."
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("here-name")
                 )
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        tr("FROM", "من"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = when {
+                            state.activeA != null -> ltr(Geo.formatLatLon(state.activeA!!.first, state.activeA!!.second))
+                            else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("point-a")
+                    )
+                    if (state.aIsChosen) {
+                        Text(
+                            tr(
+                                "a point you picked, not where you are",
+                                "نقطة اخترتها أنت، وليست موقعك الحالي"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFB26A00),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("a-chosen-note")
+                        )
+                    } else if (pointA != null) {
+                        Text(
+                            tr("accuracy ", "الدقة ") + Geo.formatAccuracy(pointA.accuracyM) +
+                                if (state.location.frozen) tr("  \u00b7 frozen", "  \u00b7 مثبّت") else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        tr("TO", "إلى"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = when {
+                            pointB == null -> tr("No destination yet", "لا توجد وجهة بعد")
+                            pointB.name.isNotBlank() -> pointB.name
+                            else -> ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("point-b")
+                    )
+                }
+                if (state.bearingDeg != null) {
+                    Canvas(modifier = Modifier.size(26.dp).rotate(arrowRotation(state))) {
+                        val w = size.width
+                        val h = size.height
+                        val path = Path().apply {
+                            moveTo(w / 2f, 0f)
+                            lineTo(w * 0.85f, h)
+                            lineTo(w / 2f, h * 0.78f)
+                            lineTo(w * 0.15f, h)
+                            close()
+                        }
+                        drawPath(path, Color(0xFF0B5FA5))
+                    }
+                }
             }
 
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = onSave, modifier = Modifier.weight(1f), enabled = pointA != null) {
-                    Text(tr("Save my position", "احفظ موقعي"), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Save here", "احفظ هنا"), style = MaterialTheme.typography.labelLarge)
                 }
-                OutlinedButton(onClick = { vm.setPointBAtCentre() }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onShare,
+                    modifier = Modifier.weight(1f).testTag("share-sheet")
+                ) {
+                    Text(tr("Share", "شارك"), style = MaterialTheme.typography.labelLarge)
+                }
+                if (onEdit != null) {
+                    OutlinedButton(
+                        onClick = onEdit,
+                        modifier = Modifier.weight(1f).testTag("edit-place")
+                    ) {
+                        Text(tr("Edit", "تعديل"), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { vm.setPointBAtCentre() },
+                    modifier = Modifier.weight(1f).testTag("set-b-centre")
+                ) {
                     Text(
                         tr("Set B at map centre", "النقطة ب في وسط الخريطة"),
                         style = MaterialTheme.typography.labelLarge,
                         textAlign = TextAlign.Center
                     )
                 }
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 if (state.aIsChosen) {
                     Button(onClick = { vm.useMyPositionAsStart() }, modifier = Modifier.weight(1f)) {
                         Text(
@@ -495,21 +717,27 @@ private fun PointCard(
                         )
                     }
                 }
-                OutlinedButton(onClick = onRecentre, modifier = Modifier.weight(1f)) {
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDirections, modifier = Modifier.testTag("sheet-directions")) {
+                    Text(tr("Directions", "الاتجاهات"), style = MaterialTheme.typography.labelLarge)
+                }
+                TextButton(onClick = onRecentre) {
                     Text(tr("Centre on me", "تمركز عليّ"), style = MaterialTheme.typography.labelLarge)
                 }
                 if (pointB != null) {
-                    TextButton(onClick = { vm.clearPointB() }, modifier = Modifier.width(70.dp)) {
-                        Text(tr("Clear B", "امسح ب"), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { vm.clearPointB() }) {
+                        Text(
+                            tr("Clear B", "امسح ب"),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }
             if (pointB != null && !state.aIsChosen) {
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = onPickStart,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                OutlinedButton(onClick = onPickStart, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         tr("Pick a start on the map", "اختر بداية على الخريطة"),
                         style = MaterialTheme.typography.labelLarge,
@@ -521,18 +749,247 @@ private fun PointCard(
     }
 }
 
-private fun arrowLabel(bearing: Double?): String {
-    if (bearing == null) return "--"
-    return String.format(java.util.Locale.US, "%.0f\u00b0", bearing)
+@Composable
+private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        try {
+            focus.requestFocus()
+        } catch (_: Throwable) {
+        }
+    }
+    Surface(
+        modifier = Modifier.fillMaxSize().testTag("search-overlay"),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.fillMaxSize().padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onClose, modifier = Modifier.testTag("search-back")) {
+                    Text("\u2190", fontSize = 20.sp)
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    placeholder = { Text(tr("Place or street name", "اسم مكان أو شارع")) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { vm.search(text) }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focus)
+                        .testTag("search-input")
+                )
+                TextButton(onClick = { vm.search(text) }, modifier = Modifier.testTag("search-submit")) {
+                    Text(tr("Search", "بحث"))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("Add the result as", "أضف النتيجة"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { vm.setEditingEnd(TripEnd.TO) }) {
+                    Text(
+                        tr("destination", "وجهة"),
+                        fontWeight = if (state.editingEnd == TripEnd.TO) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.testTag("end-to")
+                    )
+                }
+                TextButton(onClick = { vm.setEditingEnd(TripEnd.FROM) }) {
+                    Text(
+                        tr("start", "بداية"),
+                        fontWeight = if (state.editingEnd == TripEnd.FROM) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.testTag("end-from")
+                    )
+                }
+            }
+            Text(
+                tr(
+                    "The search runs when you tap Search, not while you type: the map server does not allow search-as-you-type.",
+                    "البحث يعمل عند الضغط على بحث وليس أثناء الكتابة: خادم الخرائط لا يسمح بالبحث أثناء الكتابة."
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            when (val search = state.search) {
+                is SearchState.Idle -> Text(
+                    tr("Type a place or a street name.", "اكتب اسم مكان أو شارع."),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                is SearchState.Searching -> Text(
+                    tr("Searching\u2026", "جارٍ البحث\u2026"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("search-status")
+                )
+                is SearchState.Results -> {
+                    if (search.items.isEmpty()) {
+                        Text(
+                            tr(
+                                "Nothing found for \u201c" + search.query + "\u201d. Try another spelling or a nearby landmark.",
+                                "لا نتائج عن \u201c" + search.query + "\u201d. جرّب كتابة أخرى أو معلمًا قريبًا."
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.testTag("search-status")
+                        )
+                    } else {
+                        if (search.fromCache) {
+                            Text(
+                                tr("From this phone, so nothing was sent.", "من هذا الهاتف، فلم يُرسل شيء."),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(search.items) { result ->
+                                SearchResultRow(result) {
+                                    if (state.editingEnd == TripEnd.FROM) vm.useResultAsStart(result)
+                                    else vm.useResultAsDestination(result)
+                                    onClose()
+                                }
+                            }
+                        }
+                    }
+                }
+                is SearchState.Failed -> Column {
+                    Text(
+                        tr(
+                            "The search did not answer: " + search.message + ".",
+                            "لم يستجب البحث: " + search.message + "."
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag("search-status")
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = { vm.search(search.query) }) {
+                        Text(tr("Try again", "حاول مرة أخرى"))
+                    }
+                }
+            }
+        }
+    }
 }
 
-private fun bearingLabel(bearing: Double?, arabic: Boolean): String {
-    if (bearing == null) return "--"
-    val names = if (arabic) {
-        arrayOf("شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب")
-    } else {
-        arrayOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+@Composable
+private fun SearchResultRow(result: GeoResult, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        modifier = Modifier.fillMaxWidth().testTag("search-result").clickable { onClick() }
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(result.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (result.address.isNotBlank()) {
+                Text(
+                    result.address,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                ltr(Geo.formatLatLon(result.lat, result.lon)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
-    val index = (((bearing + 22.5) % 360.0) / 45.0).toInt().coerceIn(0, 7)
-    return names[index]
+}
+
+@Composable
+private fun DirectionsOverlay(
+    state: UiState,
+    vm: AppViewModel,
+    onClose: () -> Unit,
+    onSearchFrom: () -> Unit,
+    onSearchTo: () -> Unit
+) {
+    val named = state.here as? HereState.Named
+    Surface(
+        modifier = Modifier.fillMaxSize().testTag("directions-overlay"),
+        color = Color(0x99000000)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(10.dp),
+            verticalArrangement = Arrangement.Bottom
+        ) {
+            Card(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            tr("Directions", "الاتجاهات"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onClose, modifier = Modifier.testTag("directions-close")) {
+                            Text(tr("Close", "إغلاق"))
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth().clickable { onSearchFrom() }
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(
+                                tr("FROM", "من"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                when {
+                                    state.aIsChosen -> tr("A point you picked on the map", "نقطة اخترتها على الخريطة")
+                                    named != null -> named.name
+                                    else -> tr("My position", "موقعي")
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.testTag("directions-from")
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth().clickable { onSearchTo() }
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(
+                                tr("TO", "إلى"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                state.pointB?.let { b ->
+                                    if (b.name.isNotBlank()) b.name else ltr(Geo.formatLatLon(b.lat, b.lon))
+                                } ?: tr("Search for a destination", "ابحث عن وجهة"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.testTag("directions-to")
+                            )
+                        }
+                    }
+                    if (state.aIsChosen) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                vm.useMyPositionAsStart()
+                                onClose()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(tr("Use my position as the start", "استخدم موقعي كبداية"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun arrowRotation(state: UiState): Float {
+    val arrow = (state.bearingDeg ?: 0.0).toFloat()
+    val heading = state.headingDeg
+    return if (heading != null) ((arrow - heading) + 360f) % 360f else arrow
 }
