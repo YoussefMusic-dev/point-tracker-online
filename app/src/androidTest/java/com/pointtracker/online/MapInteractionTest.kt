@@ -134,7 +134,13 @@ class MapInteractionTest {
         println("longPress pointB=$pointB distance=$distance")
 
         assertTrue("a long press on the map did not set Point B: '$pointB'", pointB.contains(","))
-        val metres = Regex("([0-9.]+)").find(distance)?.groupValues?.get(1)?.toDoubleOrNull()
+        // The sheet prints metres below a kilometre and kilometres above it, so the unit counts.
+        val number = Regex("([0-9.]+)").find(distance)?.groupValues?.get(1)?.toDoubleOrNull()
+        val metres = when {
+            number == null -> null
+            distance.contains("km", ignoreCase = true) -> number * 1000.0
+            else -> number
+        }
         assertTrue("Point B landed on top of Point A, so there is no line to see: '$distance'", metres != null && metres > 10.0)
     }
 

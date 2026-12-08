@@ -832,18 +832,22 @@ private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit)
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(onClick = { vm.setEditingEnd(TripEnd.TO) }) {
+                TextButton(
+                    onClick = { vm.setEditingEnd(TripEnd.TO) },
+                    modifier = Modifier.testTag("end-to")
+                ) {
                     Text(
                         tr("destination", "وجهة"),
-                        fontWeight = if (state.editingEnd == TripEnd.TO) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.testTag("end-to")
+                        fontWeight = if (state.editingEnd == TripEnd.TO) FontWeight.Bold else FontWeight.Normal
                     )
                 }
-                TextButton(onClick = { vm.setEditingEnd(TripEnd.FROM) }) {
+                TextButton(
+                    onClick = { vm.setEditingEnd(TripEnd.FROM) },
+                    modifier = Modifier.testTag("end-from")
+                ) {
                     Text(
                         tr("start", "بداية"),
-                        fontWeight = if (state.editingEnd == TripEnd.FROM) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.testTag("end-from")
+                        fontWeight = if (state.editingEnd == TripEnd.FROM) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }
