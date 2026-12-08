@@ -532,7 +532,9 @@ private fun PlaceSheet(
     val density = LocalDensity.current
     var sheetHeightPx by remember { mutableStateOf(0f) }
     var offsetPx by remember { mutableStateOf(0f) }
-    val handlePx = with(density) { 46.dp.toPx() }
+    // Pulled fully down, only the handle bar is left on screen: the card slides down by its own
+    // height minus that sliver, so the title goes away with the rest of it.
+    val handlePx = with(density) { 20.dp.toPx() }
     val collapsedPx = (sheetHeightPx - handlePx).coerceAtLeast(0f)
     val halfPx = collapsedPx * 0.45f
     val stops = listOf(0f, halfPx, collapsedPx)
