@@ -2,11 +2,17 @@ package com.pointtracker.online.ui.components
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -23,6 +29,8 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import kotlin.math.abs
+import kotlin.math.log2
 
 /**
  * What the map is actually doing right now. A device test can then tell a dead gesture from a dead
@@ -98,8 +106,44 @@ fun OnlineMap(
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    var lastSpan by remember { mutableStateOf(0f) }
+
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.pointerInteropFilter { event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                    lastSpan = spanOf(event)
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.pointerCount >= 2) {
+                        val span = spanOf(event)
+                        val map = handle.map
+                        if (map != null && lastSpan > 1f && span > 1f) {
+                            val steps = log2(span / lastSpan)
+                            if (abs(steps) > 0.01) {
+                                // The pinch centre is the point the person is pinching around.
+                                val focus = android.graphics.Point(
+                                    ((event.getX(0) + event.getX(1)) / 2f).toInt(),
+                                    ((event.getY(0) + event.getY(1)) / 2f).toInt()
+                                )
+                                map.animateCamera(CameraUpdateFactory.zoomBy(steps.toDouble(), focus), 0)
+                                MapDebug.zoom = map.cameraPosition.zoom
+                            }
+                        }
+                        lastSpan = span
+                        true
+                    } else {
+                        false
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    lastSpan = 0f
+                    false
+                }
+                else -> false
+            }
+        },
         factory = { ctx ->
             MapLibre.getInstance(ctx)
             MapView(ctx).apply {
@@ -259,6 +303,14 @@ private fun drawOverlays(
                 )
         )
     }
+}
+
+/** How far apart the first two fingers are, in pixels. */
+private fun spanOf(event: MotionEvent): Float {
+    if (event.pointerCount < 2) return 0f
+    val dx = event.getX(0) - event.getX(1)
+    val dy = event.getY(0) - event.getY(1)
+    return kotlin.math.sqrt(dx * dx + dy * dy)
 }
 
 /** A teardrop map pin: round head with a white ring, point at the bottom on the place itself. */
