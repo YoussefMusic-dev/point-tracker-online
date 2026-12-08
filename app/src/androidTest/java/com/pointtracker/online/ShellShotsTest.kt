@@ -113,6 +113,30 @@ class ShellShotsTest {
             Ui.openTab(compose, 0)
         }
         shot("26-shell-ar")
+
+        // The same two states in Arabic, because that is how he reads the app.
+        step("search in arabic") {
+            compose.onNodeWithTag("search-field").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithTag("search-input").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("search-input").performTextInput("Talaat Harb")
+            compose.waitForIdle()
+            compose.onNodeWithTag("search-submit").performClick()
+            compose.waitUntil(60_000) {
+                compose.onAllNodesWithTag("search-result").fetchSemanticsNodes().isNotEmpty() ||
+                    Ui.textOfTag(compose, "search-status").let { it.isNotBlank() && !it.contains("جارٍ") }
+            }
+        }
+        shot("26a-search-results-ar")
+
+        step("pick a result in arabic") {
+            compose.onAllNodesWithTag("search-result").onFirst().performClick()
+            compose.waitForIdle()
+        }
+        Thread.sleep(3_000)
+        shot("26b-search-destination-ar")
+
         step("back to english") {
             Ui.openTab(compose, 2)
             assertTrue(Ui.clickAnyOf(compose, listOf("English", "الإنجليزية")))
