@@ -25,6 +25,21 @@ class RouteAnswerTest {
     }
 
     @Test
+    fun everyRequestSaysWhoIsAsking() {
+        val headers = ValhallaRouter.headers()
+        assertEquals(
+            "the request does not identify the app with X-Client-Id",
+            ValhallaRouter.CLIENT_ID,
+            headers["X-Client-Id"]
+        )
+        assertTrue("the client id is empty", !headers["X-Client-Id"].isNullOrBlank())
+        assertTrue(
+            "the user agent does not name the app: " + headers["User-Agent"],
+            headers["User-Agent"]?.contains("PointTrackerOnline") == true
+        )
+    }
+
+    @Test
     fun everyDecodedPointIsInsideCairo() {
         val points = ValhallaRouter.decodePolyline6(shape)
         points.forEach { point ->

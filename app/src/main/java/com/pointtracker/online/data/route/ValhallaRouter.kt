@@ -24,8 +24,26 @@ object ValhallaRouter {
     @Volatile
     var baseUrl: String = "https://valhalla1.openstreetmap.de/route"
 
+    /**
+     * The Valhalla project asks every published app that uses the public demo server to identify
+     * itself with an X-Client-Id header (and to say hello in their Github Discussions). This is the
+     * app's own address, not an invented domain.
+     */
+    const val CLIENT_ID = "github.com/YoussefMusic-dev/point-tracker-online"
+
     private const val CONNECT_TIMEOUT_MS = 5_000
     private const val READ_TIMEOUT_MS = 8_000
+
+    /**
+     * Every request carries who we are: a user agent that names the app, and the X-Client-Id the
+     * Valhalla project asks published apps to send.
+     */
+    fun headers(): Map<String, String> = linkedMapOf(
+        "Content-Type" to "application/json; charset=utf-8",
+        "Accept" to "application/json",
+        "User-Agent" to PointTrackerOnlineApp.USER_AGENT,
+        "X-Client-Id" to CLIENT_ID
+    )
 
     fun fetch(
         aLat: Double,
@@ -52,9 +70,7 @@ object ValhallaRouter {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", PointTrackerOnlineApp.USER_AGENT)
+                headers().forEach { (name, value) -> setRequestProperty(name, value) }
             }
             try {
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }

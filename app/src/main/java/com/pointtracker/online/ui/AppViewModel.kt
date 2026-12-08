@@ -75,6 +75,11 @@ data class UiState(
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
+    private companion object {
+        /** The routing server asks for no more than one request a second; we stay well under it. */
+        const val MIN_ROUTE_GAP_MS = 2_000L
+    }
+
     private val ctx: Context = app.applicationContext
     private val db = AppDatabase.get(ctx)
     private val placesDao = db.placeDao()
@@ -91,6 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var probeJob: Job? = null
     private var routeJob: Job? = null
     private var routeKey: String? = null
+    private var lastRouteRequestAtMs = 0L
     private var sensorManager: SensorManager? = null
 
     init {
@@ -337,6 +343,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Let the position settle first: walking a few metres must not fire a request per fix.
             delay(1200)
             if (!isActive) return@launch
+            // And never more than one request every two seconds, whatever the user does.
+            val since = System.currentTimeMillis() - lastRouteRequestAtMs
+            if (since < MIN_ROUTE_GAP_MS) delay(MIN_ROUTE_GAP_MS - since)
+            if (!isActive) return@launch
+            lastRouteRequestAtMs = System.currentTimeMillis()
             val result = withContext(Dispatchers.IO) {
                 ValhallaRouter.fetch(aLat, aLon, bLat, bLon)
             }

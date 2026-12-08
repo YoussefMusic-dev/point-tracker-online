@@ -28,8 +28,15 @@ policy: its own user agent, visible attribution, local caching, no bulk download
 
 The walking route comes from the public Valhalla server run by FOSSGIS, which is donated capacity:
 free, no account, no key, and no promise that it stays up. Its terms ask for a user agent that names
-the app, the OpenStreetMap credit, and at most one routing request per second; this app asks once
-when the two points change, keeps the answer, and does not ask again for the same pair of points.
+the app, an X-Client-Id header, the OpenStreetMap credit, and at most one routing request per second.
+Every request carries `User-Agent: PointTrackerOnline/1.0.1` and
+`X-Client-Id: github.com/YoussefMusic-dev/point-tracker-online`, the app's own address rather than an
+invented domain.
+
+The app asks once when the two points change, waits 1.2 seconds after the last change so a settling
+position does not fire a request per fix, never sends two routing requests less than two seconds
+apart, and keeps the answer so the same pair of points is never asked for twice. Moving the map,
+zooming and dragging Point B around never sends a request by itself.
 
 When the server is slow, unreachable, or has no walking route between the two points, the app keeps
 the straight line, the compass, the distance and every saved place, and says in one short line that

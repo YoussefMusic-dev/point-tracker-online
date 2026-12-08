@@ -18,7 +18,8 @@ no API key, no billing.
   "Set B at map centre", or by tapping a saved place. It never changes unless you change it.
 - **A line between the two points** is drawn on the map as a dotted blue line and follows either
   point as it moves.
-- **The walking route** comes from the public Valhalla routing server (free, no account, no key),
+- **The walking route** comes from the public Valhalla routing server (free, no account, no key;
+  every request identifies the app with a user agent and an `X-Client-Id` header as their terms ask),
   drawn along the streets as a dotted blue line with a small pill on it showing the walking time.
   The card shows the route distance and the walking minutes above the straight-line distance, which
   stays as the secondary figure. The last route is kept on the phone so the same two points are
