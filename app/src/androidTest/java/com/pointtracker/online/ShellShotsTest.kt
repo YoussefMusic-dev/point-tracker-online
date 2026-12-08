@@ -1,7 +1,10 @@
 package com.pointtracker.online
 
 import android.Manifest
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +44,32 @@ class ShellShotsTest {
         }
     }
 
+    /**
+     * The map has to have painted real cartography before a picture is worth anything: an empty
+     * map band is one flat colour, a drawn map is not.
+     */
+    private fun waitForMapPaint() {
+        try {
+            compose.waitUntil(45_000) {
+                val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+                val seen = HashSet<Int>()
+                var y = (bitmap.height * 0.22f).toInt()
+                val bottom = (bitmap.height * 0.52f).toInt()
+                while (y < bottom) {
+                    var x = 0
+                    while (x < bitmap.width) {
+                        seen.add(bitmap.getPixel(x, y))
+                        x += 8
+                    }
+                    y += 8
+                }
+                seen.size > 25
+            }
+        } catch (e: Throwable) {
+            println("the map never painted before the picture: " + e.message)
+        }
+    }
+
     private fun shot(name: String) {
         try {
             Thread.sleep(600)
@@ -57,6 +86,7 @@ class ShellShotsTest {
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         // Give the tiles a moment to paint before the first picture.
         Thread.sleep(4_000)
+        waitForMapPaint()
         shot("20-shell-en")
 
         step("wait for the name of where I am") {
@@ -112,6 +142,7 @@ class ShellShotsTest {
             assertTrue(Ui.clickAnyOf(compose, listOf("Arabic", "العربية")))
             Ui.openTab(compose, 0)
         }
+        waitForMapPaint()
         shot("26-shell-ar")
 
         // The same two states in Arabic, because that is how he reads the app.
@@ -135,6 +166,7 @@ class ShellShotsTest {
             compose.waitForIdle()
         }
         Thread.sleep(3_000)
+        waitForMapPaint()
         shot("26b-search-destination-ar")
 
         step("back to english") {
