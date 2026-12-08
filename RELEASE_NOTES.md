@@ -1,27 +1,21 @@
-# Point Tracker Online 1.0.2
+# Point Tracker Online 1.0.3
 
-Adds place search, the map screen you can read at a glance, sharing, and a saved place you can edit.
+The map is rebuilt: a new look, a sheet you can drag, and a search that puts the near answer first.
 
-- **Search a place by name.** Type a street or a place name, tap Search, and pick from the results.
-  A result becomes the destination, or the start of the trip if you chose that. The search runs when
-  you tap Search and never while you type, which is what the map server's rules require, and a
-  search you already made is answered from the phone instead of being sent again.
-- **The map screen.** The search field sits at the top of the map with the map underneath it. Share,
-  the directions arrow and the location pin float on the right. A sheet at the bottom names the
-  place the screen is about, with the distance from A, the walking time and the two ends of the
-  trip. Map, Places and Settings stay along the bottom.
-- **The location pin names where you are.** Tapping it brings the map back to you and asks the
-  place server what the spot you are standing on is called, so the sheet reads the name of the
-  place, not only the coordinates. The coordinates are rounded before the question is asked, so
-  standing still never repeats it, and if the name cannot be fetched the sheet says so and keeps the
-  coordinates rather than going blank.
-- **Share sends something the other person can use.** The name if there is one, the coordinates,
-  and an OpenStreetMap link that opens at that point. Nothing else.
-- **A saved place opens and can be edited**: its name, its category, its notes, and its latitude and
-  longitude. A coordinate that is not a coordinate is refused instead of stored.
-- **The place search server** is OpenStreetMap's Nominatim: free, no account, no key, no card. One
-  request a second at most, an identifying user agent, results kept on the phone, and the server
-  address itself can be changed in Settings without a new build.
+- **The map itself.** Streets, water, parks and buildings are drawn with this app's own style over
+  OpenStreetMap data served free by OpenFreeMap. No Google account, no key, no card, nothing to sign
+  up for, and no map package to download first.
+- **The sheet at the bottom is a real panel.** It has three stops: open, half, and pulled all the way
+  down, where only its handle is left and the map underneath is yours to use. It follows your finger,
+  and grabbing the handle itself works, not only the body.
+- **Two-finger zoom** works on the map, around the point between your fingers, and the zoom buttons
+  still work for one hand.
+- **Search puts the near answer first.** A street name that exists in more than one city no longer
+  picks a far one: results are ranked from where you are standing, and every result shows its city
+  or district and its distance, so a far one cannot be picked blind.
+- **Arabic all the way through**, right to left, with the numbers and coordinates left alone.
+- **Honest failure states.** When the route server cannot be reached the sheet says there is no
+  walking route right now and shows the straight line, instead of pretending.
 
 Everything else is unchanged: no account, no card, no analytics, still free, and your position, your
 saved places, the distance and the compass keep working with no internet at all.
