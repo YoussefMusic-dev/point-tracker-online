@@ -220,7 +220,8 @@ fun SettingsScreen(state: UiState, vm: AppViewModel) {
                     "البحث: الكلمات التي تكتبها تذهب إلى خادم Nominatim التابع لخرائط الشارع المفتوح، ومع تفعيل مشاركة الموقع يُرسل أيضًا مربع حول موقعك حتى تأتي النتائج القريبة أولًا. مسار المشي: إحداثيات البداية والوجهة تذهب إلى خادم التوجيه التابع لخرائط الشارع المفتوح. الخريطة تُحمّل بلاطاتها من خادم OpenFreeMap المجاني، وهو يرى المنطقة التي تنظر إليها لا موقعك. الأماكن المحفوظة والمسافة والبوصلة لا تخرج من الهاتف."
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("privacy-details")
             )
             Spacer(Modifier.height(6.dp))
             Text(
