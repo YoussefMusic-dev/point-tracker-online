@@ -3,6 +3,8 @@ package com.pointtracker.online
 import android.Manifest
 import android.graphics.Bitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -91,14 +93,14 @@ class MapInteractionTest {
 
         val zoomBefore = com.pointtracker.online.ui.components.MapDebug.zoom
         val before = grab("11-before-pinch")
-        Gestures.pinch(cx, cy, 35f, 115f)
+        pinch(cx, cy, 35f, 115f)
         compose.waitForIdle()
         Thread.sleep(4000)
         val zoomIn = com.pointtracker.online.ui.components.MapDebug.zoom
         val zoomedIn = grab("12-after-pinch-in")
         val inChanged = changedShare(before, zoomedIn)
 
-        Gestures.pinch(cx, cy, 115f, 35f)
+        pinch(cx, cy, 115f, 35f)
         compose.waitForIdle()
         Thread.sleep(4000)
         val zoomOut = com.pointtracker.online.ui.components.MapDebug.zoom
@@ -119,6 +121,21 @@ class MapInteractionTest {
             zoomOut < zoomIn - 0.3
         )
         assertTrue("the map stopped responding after the pinches: '$b'", b.contains(","))
+    }
+
+    /** Two fingers through Compose's own touch injection, which is a second way in to the map. */
+    private fun pinch(cx: Float, cy: Float, startGap: Float, endGap: Float, steps: Int = 12) {
+        compose.onRoot().performTouchInput {
+            down(0, androidx.compose.ui.geometry.Offset(cx - startGap, cy))
+            down(1, androidx.compose.ui.geometry.Offset(cx + startGap, cy))
+            for (i in 1..steps) {
+                val gap = startGap + (endGap - startGap) * (i.toFloat() / steps)
+                moveTo(0, androidx.compose.ui.geometry.Offset(cx - gap, cy))
+                moveTo(1, androidx.compose.ui.geometry.Offset(cx + gap, cy))
+            }
+            up(0)
+            up(1)
+        }
     }
 
     @Test

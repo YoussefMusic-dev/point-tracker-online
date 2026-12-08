@@ -142,6 +142,10 @@ class ShellShotsTest {
             assertTrue(Ui.clickAnyOf(compose, listOf("Arabic", "العربية")))
             Ui.openTab(compose, 0)
         }
+        step("nudge the map so it paints a fresh frame") {
+            compose.onNodeWithTag("recentre-gps").performClick()
+            Thread.sleep(2_500)
+        }
         waitForMapPaint()
         shot("26-shell-ar")
 
