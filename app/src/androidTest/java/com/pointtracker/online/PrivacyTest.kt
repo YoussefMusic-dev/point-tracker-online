@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.pointtracker.online.data.geocode.Nominatim
@@ -41,6 +42,11 @@ class PrivacyTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("share-position").fetchSemanticsNodes().isNotEmpty()
         }
+        // The privacy switch sits below the fold on this screen, so scroll to it the way a person
+        // would before tapping it.
+        compose.onNodeWithTag("share-position").performScrollTo()
+        compose.waitForIdle()
+        Shots.capture("31-privacy-en")
         compose.onNodeWithTag("share-position").performClick()
         compose.waitForIdle()
         Ui.openTab(compose, 0)
@@ -69,11 +75,28 @@ class PrivacyTest {
 
         // Turn it back on, so the setting is left as it was found.
         Ui.openTab(compose, 2)
-        compose.onNodeWithTag("share-position").performClick()
+        compose.onNodeWithTag("share-position").performScrollTo().performClick()
         compose.waitForIdle()
         Ui.openTab(compose, 0)
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("privacy-note").fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    /** The same disclosure in Arabic, because that is how he reads the app. */
+    @Test
+    fun theDisclosureIsInArabicToo() {
+        Ui.ensureEnglish(compose)
+        Ui.openTab(compose, 2)
+        assertTrue(
+            "the Arabic language chip was not found",
+            Ui.clickAnyOf(compose, listOf("Arabic", "العربية"))
+        )
+        compose.waitForIdle()
+        compose.onNodeWithTag("share-position").performScrollTo()
+        compose.waitForIdle()
+        Shots.capture("31-privacy-ar")
+        assertTrue(Ui.clickAnyOf(compose, listOf("English", "الإنجليزية")))
+        compose.waitForIdle()
     }
 }
