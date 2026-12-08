@@ -89,29 +89,34 @@ class MapInteractionTest {
         Thread.sleep(6000)
         val (cx, cy) = mapCentre()
 
+        val zoomBefore = com.pointtracker.online.ui.components.MapDebug.zoom
         val before = grab("11-before-pinch")
         Gestures.pinch(cx, cy, 35f, 115f)
         compose.waitForIdle()
         Thread.sleep(4000)
+        val zoomIn = com.pointtracker.online.ui.components.MapDebug.zoom
         val zoomedIn = grab("12-after-pinch-in")
         val inChanged = changedShare(before, zoomedIn)
 
         Gestures.pinch(cx, cy, 115f, 35f)
         compose.waitForIdle()
         Thread.sleep(4000)
+        val zoomOut = com.pointtracker.online.ui.components.MapDebug.zoom
         val zoomedOut = grab("13-after-pinch-out")
         val outChanged = changedShare(zoomedIn, zoomedOut)
 
         val b = setBAtMapCentre()
-        println("pinch inChanged=$inChanged outChanged=$outChanged pointB=$b")
+        println("pinch inChanged=$inChanged outChanged=$outChanged zooms=$zoomBefore/$zoomIn/$zoomOut pointB=$b")
 
+        // The honest check is the map's own zoom: a pinch that arrives moves the camera even before
+        // the new tiles are painted, and a pinch that never arrives leaves it exactly where it was.
         assertTrue(
-            "pinching out did not change the map at all (${"%.3f".format(inChanged)} of the picture changed)",
-            inChanged > 0.05
+            "pinching in did not zoom the map at all (zoom $zoomBefore then $zoomIn, ${"%.3f".format(inChanged)} of the picture changed)",
+            zoomIn > zoomBefore + 0.3
         )
         assertTrue(
-            "pinching in did not change the map at all (${"%.3f".format(outChanged)} of the picture changed)",
-            outChanged > 0.05
+            "pinching out did not zoom the map back (zoom $zoomIn then $zoomOut, ${"%.3f".format(outChanged)} of the picture changed)",
+            zoomOut < zoomIn - 0.3
         )
         assertTrue("the map stopped responding after the pinches: '$b'", b.contains(","))
     }

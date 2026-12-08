@@ -944,6 +944,17 @@ private fun SearchResultRow(result: GeoResult, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val where = listOfNotNull(
+                result.city.takeIf { it.isNotBlank() },
+                result.distanceM?.let { Geo.formatDistance(it) }
+            ).joinToString(" \u00b7 ")
+            if (where.isNotBlank()) {
+                Text(
+                    where,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Text(
                 sheetCoords(result.lat, result.lon),
                 style = MaterialTheme.typography.labelSmall,

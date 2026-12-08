@@ -235,8 +235,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _state.update { it.copy(search = SearchState.Searching) }
+        val here = _state.value.pointA?.let { Pair(it.lat, it.lon) }
+            ?: Pair(_state.value.centreLat, _state.value.centreLon)
         searchJob = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { Nominatim.search(trimmed, language) }
+            val result = withContext(Dispatchers.IO) { Nominatim.search(trimmed, language, near = here) }
             result.fold(
                 onSuccess = { items ->
                     geocodeCache.put(trimmed, language, items)

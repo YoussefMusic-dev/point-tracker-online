@@ -1,6 +1,7 @@
 package com.pointtracker.online.data.geocode
 
 import com.pointtracker.online.PointTrackerOnlineApp
+import com.pointtracker.online.core.Geo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -54,11 +55,24 @@ object Nominatim {
         "X-Client-Id" to CLIENT_ID
     )
 
-    fun searchUrl(query: String, language: String, limit: Int = 8): String {
+    fun searchUrl(
+        query: String,
+        language: String,
+        limit: Int = 8,
+        near: Pair<Double, Double>? = null
+    ): String {
         val languageTag = if (language == "ar") "ar,en" else "en,ar"
+        val bias = if (near == null) "" else {
+            // A viewbox only leans the answer toward where he is standing; it never hides the rest,
+            // so a street in another city is still found, it just cannot win by accident.
+            val lat = near.first
+            val lon = near.second
+            "&viewbox=" + String.format(java.util.Locale.US, "%.4f,%.4f,%.4f,%.4f", lon - 0.7, lat + 0.5, lon + 0.7, lat - 0.5) +
+                "&bounded=0"
+        }
         return baseUrl +
             "?q=" + URLEncoder.encode(query, "UTF-8") +
-            "&format=jsonv2&addressdetails=1&limit=" + limit +
+            "&format=jsonv2&addressdetails=1&limit=" + limit + bias +
             "&accept-language=" + URLEncoder.encode(languageTag, "UTF-8")
     }
 
@@ -71,13 +85,14 @@ object Nominatim {
         language: String,
         limit: Int = 8,
         connectTimeoutMs: Int = 5_000,
-        readTimeoutMs: Int = 8_000
+        readTimeoutMs: Int = 8_000,
+        near: Pair<Double, Double>? = null
     ): Result<List<GeoResult>> {
         val trimmed = query.trim()
         if (trimmed.length < 2) return Result.success(emptyList())
         return try {
             waitForTheRateLimit()
-            val connection = (URL(searchUrl(trimmed, language, limit)).openConnection() as HttpURLConnection).apply {
+            val connection = (URL(searchUrl(trimmed, language, limit, near)).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
@@ -90,7 +105,7 @@ object Nominatim {
                     return Result.failure(GeocodeException("the search server answered $code $text"))
                 }
                 val text = connection.inputStream.bufferedReader().use(BufferedReader::readText)
-                Result.success(parse(text))
+                Result.success(rankFor(parse(text), near))
             } finally {
                 connection.disconnect()
             }
@@ -177,6 +192,20 @@ object Nominatim {
         return parse(trimmed).firstOrNull()
     }
 
+    /**
+     * Fills in the distance for every result and puts the places near him first, so a street of the
+     * same name in another city cannot be the row he taps by accident. The rest keep the server's
+     * own order underneath.
+     */
+    fun rankFor(items: List<GeoResult>, near: Pair<Double, Double>?): List<GeoResult> {
+        if (near == null) return items
+        val withDistance = items.map { item ->
+            item.copy(distanceM = Geo.distanceMeters(near.first, near.second, item.lat, item.lon))
+        }
+        val (close, far) = withDistance.partition { (it.distanceM ?: Double.MAX_VALUE) <= 25_000.0 }
+        return close.sortedBy { it.distanceM } + far
+    }
+
     fun parse(json: String): List<GeoResult> {
         val array = JSONArray(json)
         val out = ArrayList<GeoResult>(array.length())
@@ -193,11 +222,22 @@ object Nominatim {
                     address = shortAddress(addressObject, display),
                     displayName = display,
                     lat = lat,
-                    lon = lon
+                    lon = lon,
+                    city = cityOf(addressObject)
                 )
             )
         }
         return out
+    }
+
+    /** The city, town, village or district a result sits in, whichever the server gave. */
+    private fun cityOf(address: JSONObject?): String {
+        if (address == null) return ""
+        for (key in listOf("city", "town", "village", "municipality", "suburb", "district", "county", "state")) {
+            val value = address.optString(key)
+            if (value.isNotBlank()) return value
+        }
+        return ""
     }
 
     /** The name a person would use: the place's own name, else the first part of the address. */

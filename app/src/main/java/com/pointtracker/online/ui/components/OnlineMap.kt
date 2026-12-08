@@ -24,6 +24,16 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
+/**
+ * What the map is actually doing right now. A device test can then tell a dead gesture from a dead
+ * repaint instead of guessing from pixels.
+ */
+object MapDebug {
+    @Volatile var zoom: Double = 0.0
+    @Volatile var styleLoaded: Boolean = false
+    @Volatile var longPresses: Int = 0
+}
+
 /** Lets the screen move the real map and read where it is pointing. */
 class MapHandle {
     var mapView: MapView? = null
@@ -102,11 +112,17 @@ fun OnlineMap(
                         .target(LatLng(initialLat, initialLon))
                         .zoom(initialZoom)
                         .build()
+                    map.uiSettings.isZoomGesturesEnabled = true
+                    map.uiSettings.isDoubleTapGesturesEnabled = true
+                    map.uiSettings.isScrollGesturesEnabled = true
                     map.setStyle(Style.Builder().fromUri("asset://map_style.json")) {
+                        MapDebug.styleLoaded = true
+                        MapDebug.zoom = map.cameraPosition.zoom
                         drawOverlays(ctx, map, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
                     }
                     map.addOnCameraIdleListener {
                         val position = map.cameraPosition
+                        MapDebug.zoom = position.zoom
                         val target = position.target
                         if (target != null) {
                             handle.onCentreChanged?.invoke(target.latitude, target.longitude, position.zoom)
@@ -117,7 +133,10 @@ fun OnlineMap(
                         false
                     }
                     map.addOnMapLongClickListener { point ->
-                        if (point != null) handle.onLongPress?.invoke(point.latitude, point.longitude)
+                        if (point != null) {
+                            MapDebug.longPresses += 1
+                            handle.onLongPress?.invoke(point.latitude, point.longitude)
+                        }
                         true
                     }
                 }

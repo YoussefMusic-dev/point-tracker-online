@@ -9,7 +9,11 @@ data class GeoResult(
     val address: String,
     val displayName: String,
     val lat: Double,
-    val lon: Double
+    val lon: Double,
+    /** The city, town or district the place sits in, so a far match cannot be picked blind. */
+    val city: String = "",
+    /** How far the place is from the person searching, when the app knows where he is. */
+    val distanceM: Double? = null
 )
 
 /** What the search is doing right now. Failure is a sentence, never a dialog. */
