@@ -532,6 +532,9 @@ private fun PlaceSheet(
     val density = LocalDensity.current
     var sheetHeightPx by remember { mutableStateOf(0f) }
     var offsetPx by remember { mutableStateOf(0f) }
+    // While a finger is on the sheet it moves with the finger; the animation only settles it after
+    // the finger lets go.
+    var dragging by remember { mutableStateOf(false) }
     // Pulled fully down, only the handle bar is left on screen: the card slides down by its own
     // height minus that sliver, so the title goes away with the rest of it.
     val handlePx = with(density) { 20.dp.toPx() }
@@ -539,7 +542,6 @@ private fun PlaceSheet(
     val halfPx = collapsedPx * 0.45f
     val stops = listOf(0f, halfPx, collapsedPx)
     com.pointtracker.online.ui.components.MapDebug.sheetCollapsedPx = collapsedPx
-    com.pointtracker.online.ui.components.MapDebug.sheetOffsetPx = offsetPx
     val settled by animateFloatAsState(
         targetValue = offsetPx.coerceIn(0f, collapsedPx),
         animationSpec = androidx.compose.animation.core.tween(220),
@@ -547,7 +549,9 @@ private fun PlaceSheet(
     )
     // Pulled all the way down the sheet keeps only its handle: the content is not composed at all,
     // so nothing of the sheet but the bar is left on the screen.
-    val atCollapsed = collapsedPx > 0f && settled >= collapsedPx - 1f
+    val shown = if (dragging) offsetPx else settled
+    com.pointtracker.online.ui.components.MapDebug.sheetOffsetPx = shown
+    val atCollapsed = collapsedPx > 0f && shown >= collapsedPx - 1f
 
     Card(
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
@@ -557,17 +561,21 @@ private fun PlaceSheet(
             .fillMaxWidth()
             .testTag("place-sheet")
             .onSizeChanged { if (offsetPx == 0f) sheetHeightPx = it.height.toFloat() }
-            .offset { IntOffset(0, if (atCollapsed) 0 else settled.roundToInt()) }
+            .offset { IntOffset(0, if (atCollapsed) 0 else shown.roundToInt()) }
             .pointerInput(collapsedPx) {
                 detectVerticalDragGestures(
+                    onDragStart = { dragging = true },
                     onDragEnd = {
+                        dragging = false
                         offsetPx = stops.minBy { stop -> abs(stop - offsetPx) }
                     },
                     onDragCancel = {
+                        dragging = false
                         offsetPx = stops.minBy { stop -> abs(stop - offsetPx) }
                     }
                 ) { change, dragAmount ->
                     change.consume()
+                    dragging = true
                     com.pointtracker.online.ui.components.MapDebug.sheetDrags += 1
                     com.pointtracker.online.ui.components.MapDebug.sheetDragPx += dragAmount
                     offsetPx = (offsetPx + dragAmount).coerceIn(0f, collapsedPx)
