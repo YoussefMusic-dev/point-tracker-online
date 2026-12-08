@@ -183,6 +183,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         recompute()
     }
 
+    /** A saved place as the start of the trip: one of the four things an end of the trip can be. */
+    fun usePlaceAsStart(place: SavedPlace) {
+        _state.update {
+            it.copy(
+                chosenA = Pair(place.lat, place.lon),
+                startName = place.name,
+                editingEnd = TripEnd.FROM
+            )
+        }
+        recompute()
+    }
+
     /** One tap back to the real position, so a chosen A can never be mistaken for it. */
     fun useMyPositionAsStart() {
         _state.update { it.copy(chosenA = null, startName = "") }

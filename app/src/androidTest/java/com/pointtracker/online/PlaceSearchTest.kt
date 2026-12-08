@@ -141,6 +141,25 @@ class PlaceSearchTest {
     }
 
     @Test
+    fun aSavedPlaceCanBeTheStartOfTheTrip() {
+        val seeded = TestData.seed()
+        val place = seeded.first()
+        assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
+        compose.onNodeWithTag("directions").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("directions-from-row").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("start-place-" + place.id).performClick()
+        compose.waitForIdle()
+        val note = Ui.textOfTag(compose, "a-chosen-note")
+        assertTrue("the sheet has to name the saved place it starts from: $note", note.contains(place.name))
+        val start = Ui.textOfTag(compose, "point-a")
+        val expected = String.format(java.util.Locale.US, "%.5f", place.lat)
+        assertTrue("the start has to be the saved place's own coordinates: $start", start.contains(expected))
+        Shots.capture("23c-saved-place-as-start")
+    }
+
+    @Test
     fun anArabicSearchAsksForArabicAndShowsArabicNames() {
         Ui.openTab(compose, 2)
         assertTrue(Ui.clickAnyOf(compose, listOf("Arabic", "العربية")))

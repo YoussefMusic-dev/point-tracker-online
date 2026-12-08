@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -299,6 +300,10 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                 vm.setEditingEnd(TripEnd.TO)
                 directionsOpen = false
                 searchOpen = true
+            },
+            onPickOnMap = {
+                directionsOpen = false
+                pickingStart = true
             }
         )
     }
@@ -635,10 +640,14 @@ private fun PlaceSheet(
                     )
                     if (state.aIsChosen) {
                         Text(
-                            tr(
-                                "a point you picked, not where you are",
-                                "نقطة اخترتها أنت، وليست موقعك الحالي"
-                            ),
+                            if (state.startName.isNotBlank()) {
+                                state.startName + tr(" — not where you are", " — وليست موقعك الحالي")
+                            } else {
+                                tr(
+                                    "a point you picked, not where you are",
+                                    "نقطة اخترتها أنت، وليست موقعك الحالي"
+                                )
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFB26A00),
                             fontWeight = FontWeight.SemiBold,
@@ -933,9 +942,11 @@ private fun DirectionsOverlay(
     vm: AppViewModel,
     onClose: () -> Unit,
     onSearchFrom: () -> Unit,
-    onSearchTo: () -> Unit
+    onSearchTo: () -> Unit,
+    onPickOnMap: () -> Unit
 ) {
     val named = state.here as? HereState.Named
+    var choosingStart by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxSize().testTag("directions-overlay"),
         color = Color(0x99000000)
@@ -960,7 +971,10 @@ private fun DirectionsOverlay(
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth().clickable { onSearchFrom() }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("directions-from-row")
+                            .clickable { choosingStart = !choosingStart }
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(
@@ -970,6 +984,7 @@ private fun DirectionsOverlay(
                             )
                             Text(
                                 when {
+                                    state.aIsChosen && state.startName.isNotBlank() -> state.startName
                                     state.aIsChosen -> tr("A point you picked on the map", "نقطة اخترتها على الخريطة")
                                     named != null -> named.name
                                     else -> tr("My position", "موقعي")
@@ -978,6 +993,28 @@ private fun DirectionsOverlay(
                                 modifier = Modifier.testTag("directions-from")
                             )
                         }
+                    }
+                    if (choosingStart) {
+                        Spacer(Modifier.height(4.dp))
+                        StartChoice(
+                            state = state,
+                            onMyPosition = {
+                                vm.useMyPositionAsStart()
+                                choosingStart = false
+                            },
+                            onSavedPlace = { place ->
+                                vm.usePlaceAsStart(place)
+                                choosingStart = false
+                            },
+                            onSearch = {
+                                choosingStart = false
+                                onSearchFrom()
+                            },
+                            onPickOnMap = {
+                                choosingStart = false
+                                onPickOnMap()
+                            }
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Surface(
@@ -1027,6 +1064,77 @@ private fun rtlAware(style: TextStyle): TextStyle = style.copy(textDirection = T
 /** Five decimals is about a metre: enough to name a spot, short enough to stay on one line. */
 private fun sheetCoords(lat: Double, lon: Double): String =
     ltr(String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon))
+
+/**
+ * The four things the start of a trip can be: his position, a saved place, a place he searched for,
+ * or a point he taps on the map.
+ */
+@Composable
+private fun StartChoice(
+    state: UiState,
+    onMyPosition: () -> Unit,
+    onSavedPlace: (SavedPlace) -> Unit,
+    onSearch: () -> Unit,
+    onPickOnMap: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 190.dp)
+    ) {
+        StartOption(
+            text = tr("My position", "موقعي"),
+            tag = "start-my-position",
+            onClick = onMyPosition
+        )
+        StartOption(
+            text = tr("Search for a place", "ابحث عن مكان"),
+            tag = "start-search",
+            onClick = onSearch
+        )
+        StartOption(
+            text = tr("Pick a point on the map", "اختر نقطة على الخريطة"),
+            tag = "start-map-pick",
+            onClick = onPickOnMap
+        )
+        if (state.places.isNotEmpty()) {
+            Text(
+                tr("A saved place", "مكان محفوظ"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+            )
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(state.places) { place ->
+                    StartOption(
+                        text = place.name,
+                        tag = "start-place-" + place.id,
+                        onClick = { onSavedPlace(place) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartOption(text: String, tag: String, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp)
+            .testTag(tag)
+            .clickable { onClick() }
+    ) {
+        Text(
+            text,
+            style = rtlAware(MaterialTheme.typography.bodyMedium),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+        )
+    }
+}
 
 private fun arrowRotation(state: UiState): Float {
     val arrow = (state.bearingDeg ?: 0.0).toFloat()
