@@ -8,11 +8,17 @@ adb shell settings put global hide_error_dialogs 1 || true
 adb shell settings put global anr_show_background 0 || true
 
 adb emu geo fix 31.2357 30.0444 || echo "could not set an emulated position"
+# Three ways, because the broadcast alone is refused on some emulator images and the network
+# then stays up while the test believes it is off.
+adb shell cmd connectivity airplane-mode enable || true
 adb shell svc wifi disable || true
 adb shell svc data disable || true
 adb shell settings put global airplane_mode_on 1 || true
 adb shell am broadcast -a android.intent.action.AIRPLANE_MODE || true
-sleep 3
+sleep 5
+echo "network check (a failure here means the app is still online):"
+adb shell ping -c 1 -W 2 8.8.8.8 || true
+adb shell dumpsys connectivity | grep -m3 -E 'Active default network|NetworkAgentInfo' || true
 
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
 build=$?

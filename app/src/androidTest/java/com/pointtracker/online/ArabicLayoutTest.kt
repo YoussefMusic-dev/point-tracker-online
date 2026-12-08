@@ -46,8 +46,8 @@ class ArabicLayoutTest {
         Shots.capture("07-settings-ar")
 
         Ui.openTab(compose, 0)
-        compose.onNodeWithText("النقطة أ \u2014 موقعك الحالي").assertIsDisplayed()
-        compose.onNodeWithText("النقطة ب \u2014 الوجهة").assertIsDisplayed()
+        compose.onNodeWithText("النقطة أ \u00b7 من").assertIsDisplayed()
+        compose.onNodeWithText("النقطة ب \u00b7 إلى").assertIsDisplayed()
         Shots.capture("05-map-ar")
 
         Ui.openTab(compose, 1)

@@ -179,7 +179,7 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
         }
 
         Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp).padding(top = 66.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp).padding(top = 132.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             MapButton(
@@ -218,7 +218,7 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
         }
 
         Column(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp).padding(top = 66.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp).padding(top = 132.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             MapButton(label = "+", tag = "zoom-in", description = tr("Zoom in", "تكبير"), size = 32.dp) {
@@ -271,9 +271,7 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                     }
                 },
                 onEdit = savedDestination?.let { place -> { editingPlace = place } },
-                onRecentre = { recentreToken += 1 },
-                onPickStart = { pickingStart = true },
-                onDirections = { directionsOpen = true }
+                onPickStart = { pickingStart = true }
             )
         }
     }
@@ -491,9 +489,7 @@ private fun PlaceSheet(
     onSave: () -> Unit,
     onShare: () -> Unit,
     onEdit: (() -> Unit)?,
-    onRecentre: () -> Unit,
-    onPickStart: () -> Unit,
-    onDirections: () -> Unit
+    onPickStart: () -> Unit
 ) {
     val pointA = state.pointA
     val pointB = state.pointB
@@ -553,7 +549,8 @@ private fun PlaceSheet(
                         modifier = Modifier.testTag("distance-value")
                     )
                     Text(
-                        tr("from A", "من أ"),
+                        if (walking != null) tr("from A", "من أ")
+                        else tr("straight line from A to B", "خط مستقيم من أ إلى ب"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -626,7 +623,7 @@ private fun PlaceSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        tr("FROM", "من"),
+                        tr("POINT A \u00b7 FROM", "النقطة أ \u00b7 من"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -664,7 +661,7 @@ private fun PlaceSheet(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        tr("TO", "إلى"),
+                        tr("POINT B \u00b7 TO", "النقطة ب \u00b7 إلى"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -747,15 +744,22 @@ private fun PlaceSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDirections, modifier = Modifier.testTag("sheet-directions")) {
-                    Text(tr("Directions", "الاتجاهات"), style = MaterialTheme.typography.labelLarge)
-                }
-                TextButton(onClick = onRecentre) {
-                    Text(tr("Centre on me", "تمركز عليّ"), style = MaterialTheme.typography.labelLarge)
-                }
-                if (pointB != null) {
+            if (pointB != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (!state.aIsChosen) {
+                        OutlinedButton(onClick = onPickStart, modifier = Modifier.weight(1f)) {
+                            Text(
+                                tr("Pick a start on the map", "اختر بداية على الخريطة"),
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.testTag("pick-start")
+                            )
+                        }
+                    }
                     TextButton(onClick = { vm.clearPointB() }) {
                         Text(
                             tr("Clear B", "امسح ب"),
@@ -763,15 +767,6 @@ private fun PlaceSheet(
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
-                }
-            }
-            if (pointB != null && !state.aIsChosen) {
-                OutlinedButton(onClick = onPickStart, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        tr("Pick a start on the map", "اختر بداية على الخريطة"),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.testTag("pick-start")
-                    )
                 }
             }
             Text(
@@ -817,27 +812,6 @@ private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit)
                 )
                 TextButton(onClick = { vm.search(text) }, modifier = Modifier.testTag("search-submit")) {
                     Text(tr("Search", "بحث"))
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    tr("Add the result as", "أضف النتيجة"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = { vm.setEditingEnd(TripEnd.TO) }) {
-                    Text(
-                        tr("destination", "وجهة"),
-                        fontWeight = if (state.editingEnd == TripEnd.TO) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.testTag("end-to")
-                    )
-                }
-                TextButton(onClick = { vm.setEditingEnd(TripEnd.FROM) }) {
-                    Text(
-                        tr("start", "بداية"),
-                        fontWeight = if (state.editingEnd == TripEnd.FROM) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.testTag("end-from")
-                    )
                 }
             }
             Text(

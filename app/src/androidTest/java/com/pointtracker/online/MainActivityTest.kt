@@ -34,8 +34,8 @@ class MainActivityTest {
 
     @Test
     fun opensOnTheMapWithPointAAndPointB() {
-        compose.onNodeWithText("POINT A \u2014 CURRENT LOCATION").assertIsDisplayed()
-        compose.onNodeWithText("POINT B \u2014 DESTINATION").assertIsDisplayed()
+        compose.onNodeWithText("POINT A \u00b7 FROM").assertIsDisplayed()
+        compose.onNodeWithText("POINT B \u00b7 TO").assertIsDisplayed()
         Shots.capture("01-map-en")
     }
 
@@ -51,7 +51,7 @@ class MainActivityTest {
         Shots.capture("04-settings-en")
 
         Ui.openTab(compose, 0)
-        compose.onNodeWithText("POINT A \u2014 CURRENT LOCATION").assertIsDisplayed()
+        compose.onNodeWithText("POINT A \u00b7 FROM").assertIsDisplayed()
     }
 
     @Test
