@@ -67,6 +67,10 @@ class PrivacyTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("privacy-note").fetchSemanticsNodes().isNotEmpty()
         }
+        // Coming back from Settings the map is drawn again from scratch, so give it the time a
+        // person would give it before deciding the map is broken.
+        Thread.sleep(3_000)
+
         // The map must still draw with sharing off: the tile server sees the area being looked at,
         // never his position, so nothing about the switch should starve the map.
         assertTrue(

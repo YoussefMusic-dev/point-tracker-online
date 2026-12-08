@@ -16,18 +16,22 @@ import java.io.FileOutputStream
  * a drawn map is not.
  */
 fun mapPainted(bitmap: Bitmap): Boolean {
+    // Only the middle of the map band: the floating controls and the sheet have colours of their
+    // own, and counting those would let a blank map pass as a drawn one.
     val seen = HashSet<Int>()
-    var y = (bitmap.height * 0.22f).toInt()
-    val bottom = (bitmap.height * 0.52f).toInt()
+    var y = (bitmap.height * 0.24f).toInt()
+    val bottom = (bitmap.height * 0.44f).toInt()
+    val left = (bitmap.width * 0.30f).toInt()
+    val right = (bitmap.width * 0.70f).toInt()
     while (y < bottom) {
-        var x = 0
-        while (x < bitmap.width) {
+        var x = left
+        while (x < right) {
             seen.add(bitmap.getPixel(x, y))
-            x += 8
+            x += 4
         }
-        y += 8
+        y += 4
     }
-    return seen.size > 25
+    return seen.size > 40
 }
 
 object Shots {

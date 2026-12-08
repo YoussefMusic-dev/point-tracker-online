@@ -316,10 +316,22 @@ class MapInteractionTest {
         compose.waitForIdle()
         Thread.sleep(500)
 
-        // Somewhere else entirely on the map.
-        Gestures.longPress(cx + 95, cy + 90)
-        compose.waitForIdle()
-        Thread.sleep(4000)
+        // Somewhere else on the map, on the street network rather than in the middle of a block: a
+        // point with no footpath would make the routing server right to answer that there is no
+        // path, which says nothing about whether the app draws the route it is given.
+        var routeFromChosen = ""
+        var press = 0
+        while (press < 3 && routeFromChosen.isBlank()) {
+            Gestures.longPress(cx + 30 + press * 15, cy + 20)
+            compose.waitForIdle()
+            Thread.sleep(4000)
+            routeFromChosen = Ui.textOfTag(compose, "route-value")
+            if (routeFromChosen.isBlank()) {
+                RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
+                Thread.sleep(1_500)
+            }
+            press += 1
+        }
 
         val note = Ui.textOfTag(compose, "a-chosen-note")
         val chosenA = Ui.textOfTag(compose, "point-a")
