@@ -1,0 +1,270 @@
+name: v1.0.4 candidate
+
+on:
+  push:
+    branches: ["v1.0.4*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --console=plain
+      - name: Publish unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+
+  emulator:
+    name: The whole app on the emulator, photographed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Install and drive the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/device-run.sh
+      - name: Upload the device screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-shots
+          path: shots/
+      - name: Publish the device test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-device-report
+          path: |
+            app/build/reports/androidTests/connected/
+            instrument.log
+
+  offline:
+    name: Offline pass on the emulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Run the app with the network switched off
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/offline-run.sh
+      - name: Upload the offline screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-shots-offline
+          path: shots-offline/
+      - name: Publish the offline test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-offline-report
+          path: |
+            app/build/reports/androidTests/connected/
+            instrument-offline.log
+
+  slow:
+    name: Slow connection, photographed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Run the app on a slow network
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -netdelay 1500
+          script: bash .github/scripts/slow-net.sh
+      - name: Upload the slow connection screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-shots-slow
+          path: shots-slow/
+
+  signed:
+    name: Signed 1.0.4 for every architecture, installed and launched
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "No signing key secret set"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pto-release.jks"
+          test -s "$RUNNER_TEMP/pto-release.jks"
+      - name: Build the signed release
+        env:
+          PTO_KEYSTORE: ${{ runner.temp }}/pto-release.jks
+          PTO_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PTO_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          PTO_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --console=plain
+      - name: Signed by the same key as the published 1.0.3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --print-certs "$APK" | tee new-certs.txt
+          mkdir -p prev
+          gh release download v1.0.3 --pattern '*.apk' --dir prev || true
+          PREV="$(ls prev/*.apk 2>/dev/null | head -1)"
+          if [ -z "$PREV" ]; then
+            echo "the published 1.0.3 asset could not be fetched, so the key cannot be compared"
+            exit 1
+          fi
+          "$BT/apksigner" verify --print-certs "$PREV" | tee prev-certs.txt
+          NEW="$(grep -m1 'SHA-256 digest' new-certs.txt | awk '{print $NF}')"
+          OLD="$(grep -m1 'SHA-256 digest' prev-certs.txt | awk '{print $NF}')"
+          echo "the new build is signed by: $NEW"
+          echo "the published 1.0.3 is signed by: $OLD"
+          test -n "$NEW" && test "$NEW" = "$OLD" || { echo "the new build is signed by a different key"; exit 1; }
+          echo "same signing key as 1.0.3"
+      - name: Size, hash and what is inside
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          stat -c 'bytes=%s' "$APK" | tee size.txt
+          sha256sum "$APK" | tee sha256.txt
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|native-code" | tee badging.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the signed APK on a clean emulator and launch it
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/v104-install.sh
+      - name: Upload the launch screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-release-launch
+          path: |
+            release-launch.png
+            release-launch-second.png
+      - name: Upload the signed APK and its numbers
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-signed-universal
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            size.txt
+            sha256.txt
+            badging.txt
+            new-certs.txt
+            prev-certs.txt
+
+  signed-arm64:
+    name: Signed 1.0.4, arm64 only, measured (nothing published)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "No signing key secret set"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pto-release.jks"
+          test -s "$RUNNER_TEMP/pto-release.jks"
+      - name: Build the signed release for arm64 only
+        env:
+          PTO_KEYSTORE: ${{ runner.temp }}/pto-release.jks
+          PTO_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          PTO_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          PTO_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease -Pabi=arm64-v8a --console=plain
+      - name: Size, hash, signature and architectures
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          stat -c 'bytes=%s' "$APK" | tee size-arm64.txt
+          sha256sum "$APK" | tee sha256-arm64.txt
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|native-code" | tee badging-arm64.txt
+          "$BT/apksigner" verify --print-certs "$APK" | tee certs-arm64.txt
+          grep -q "native-code: 'arm64-v8a'" badging-arm64.txt || { echo "the arm64 build carries something else"; exit 1; }
+      - name: Upload the arm64 build and its numbers
+        uses: actions/upload-artifact@v4
+        with:
+          name: v104-signed-arm64-only
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            size-arm64.txt
+            sha256-arm64.txt
+            badging-arm64.txt
+            certs-arm64.txt

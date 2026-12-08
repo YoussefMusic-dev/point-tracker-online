@@ -1,24 +1,22 @@
-# Point Tracker Online 1.0.3
+# Point Tracker Online 1.0.4
 
-The map is rebuilt: a new look, a sheet you can drag, and a search that puts the near answer first.
+You can now decide what leaves the phone, and the map keeps working either way.
 
-- **The map itself.** Streets, water, parks and buildings are drawn with this app's own style over
-  OpenStreetMap data served free by OpenFreeMap. No Google account, no key, no card, nothing to sign
-  up for, and no map package to download first.
-- **The sheet at the bottom is a real panel.** It has three stops: open, half, and pulled all the way
-  down, where only its handle is left and the map underneath is yours to use. It follows your finger,
-  and grabbing the handle itself works, not only the body.
-- **Two-finger zoom** works on the map, around the point between your fingers, and the zoom buttons
-  still work for one hand.
-- **Search puts the near answer first.** A street name that exists in more than one city no longer
-  picks a far one: results are ranked from where you are standing, and every result shows its city
-  or district and its distance, so a far one cannot be picked blind.
-- **Arabic all the way through**, right to left, with the numbers and coordinates left alone.
-- **Honest failure states.** When the route server cannot be reached the sheet says there is no
-  walking route right now and shows the straight line, instead of pretending.
+- **A privacy switch that does something.** Settings has a switch for sharing your position with the
+  map servers, and a disclosure under it that says in plain words what is sent when it is on: the
+  exact coordinates of the place you are looking at and of the place you are walking to, and nothing
+  else. With it off, the app asks no server anything about where you are: the map still paints the
+  area on screen, the distance and the compass still work from the GPS on the phone, and the saved
+  places stay where they are. Turning it back on is one tap.
+- **The disclosure is in Arabic and in English**, written the same way in both, and it sits in the
+  Arabic layout right to left with the numbers left alone.
+- **The map no longer depends on the switch.** Before, an answer about the place you are standing on
+  could arrive just after you turned sharing off; now it is dropped, so nothing names your position
+  while the switch is off.
 
-Everything else is unchanged: no account, no card, no analytics, still free, and your position, your
-saved places, the distance and the compass keep working with no internet at all.
+Everything else is unchanged: no account, no card, no analytics, still free, the walking route along
+the streets with the straight line and the compass when the router cannot be reached, search with
+the near answer first, and your position, saved places and distance working with no internet at all.
 
 Not in this app: offline map packages, turn-by-turn directions, compound path editing and walking
 history. Those stay in Point Tracker Egypt.
