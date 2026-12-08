@@ -1,6 +1,7 @@
 package com.pointtracker.online
 
 import android.Manifest
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -47,11 +48,11 @@ class SheetDragTest {
         // Compose's own touch injection drives Compose's own gesture detector, which is what the
         // sheet uses; a raw injected MotionEvent reaches a native map view but not this.
         compose.onNodeWithTag("sheet-handle").performTouchInput {
-            swipe(
-                start = center,
-                end = androidx.compose.ui.geometry.Offset(centerX, centerY + 430f),
-                durationMillis = 500
-            )
+            down(center)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 180f))
+            moveBy(Offset(0f, 190f))
+            up()
         }
         compose.waitForIdle()
         Thread.sleep(900)
@@ -63,11 +64,11 @@ class SheetDragTest {
         assertTrue("the sheet did not collapse when its handle was dragged down", collapsed)
 
         compose.onNodeWithTag("sheet-handle").performTouchInput {
-            swipe(
-                start = center,
-                end = androidx.compose.ui.geometry.Offset(centerX, centerY - 430f),
-                durationMillis = 500
-            )
+            down(center)
+            moveBy(Offset(0f, -60f))
+            moveBy(Offset(0f, -180f))
+            moveBy(Offset(0f, -190f))
+            up()
         }
         compose.waitForIdle()
         Thread.sleep(900)
