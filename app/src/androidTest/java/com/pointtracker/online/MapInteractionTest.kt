@@ -2,6 +2,12 @@ package com.pointtracker.online
 
 import android.Manifest
 import android.graphics.Bitmap
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -130,6 +136,34 @@ class MapInteractionTest {
         assertTrue("the map stopped responding after the pinches: '$b'", b.contains(","))
     }
 
+
+    /** Searches for a known street and picks the first result, so the trip has a real destination. */
+    private fun pickTalaatHarb(): Boolean {
+        var tries = 0
+        while (tries < 3) {
+            try {
+                compose.onNodeWithTag("search-field").performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("search-input").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("search-input").performTextClearance()
+                compose.onNodeWithTag("search-input").performTextInput("Talaat Harb")
+                compose.waitForIdle()
+                compose.onNodeWithTag("search-submit").performClick()
+                compose.waitUntil(60_000) {
+                    compose.onAllNodesWithTag("search-result").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onAllNodesWithTag("search-result").onFirst().performClick()
+                compose.waitForIdle()
+                return true
+            } catch (_: Throwable) {
+                Thread.sleep(3_000)
+            }
+            tries += 1
+        }
+        return false
+    }
+
     /** Two fingers through Compose's own touch injection, which is a second way in to the map. */
     private fun pinch(cx: Float, cy: Float, startGap: Float, endGap: Float, steps: Int = 12) {
         compose.onRoot().performTouchInput {
@@ -179,10 +213,10 @@ class MapInteractionTest {
         RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         Thread.sleep(3000)
-        val (cx, cy) = mapCentre()
-
-        Gestures.longPress(cx - 90, cy - 90)
-        compose.waitForIdle()
+        // A destination the map data actually knows how to walk to, the same way the shell walk
+        // picks one: a long press can land on a spot with no footpath, and then the server is right
+        // to say there is no path, which would say nothing about whether the app draws a route.
+        assertTrue("the search never returned a destination to walk to", pickTalaatHarb())
 
         // The public route server answers nothing now and then. Ask again, from a fresh cache and
         // a fresh point, before calling it a failure: what the route has to show is unchanged.
@@ -191,9 +225,8 @@ class MapInteractionTest {
         while (attempt < 3 && routeText.isBlank()) {
             if (attempt > 0) {
                 RouteCacheStore(InstrumentationRegistry.getInstrumentation().targetContext).clear()
-                Gestures.longPress(cx - 90 + attempt * 12, cy - 90)
-                compose.waitForIdle()
                 Thread.sleep(4_000)
+                pickTalaatHarb()
             }
             try {
                 compose.waitUntil(60_000) {
