@@ -54,7 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pointtracker.online.core.Geo
@@ -533,7 +535,7 @@ private fun PlaceSheet(
                     )
                     Text(
                         headline,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = rtlAware(MaterialTheme.typography.titleMedium),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("sheet-title")
                     )
@@ -590,7 +592,7 @@ private fun PlaceSheet(
             if (named != null) {
                 Text(
                     tr("You are near ", "أنت قريب من ") + named.name,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = rtlAware(MaterialTheme.typography.labelSmall),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -628,7 +630,7 @@ private fun PlaceSheet(
                             state.activeA != null -> sheetCoords(state.activeA!!.first, state.activeA!!.second)
                             else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
                         },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = rtlAware(MaterialTheme.typography.bodySmall),
                         modifier = Modifier.testTag("point-a")
                     )
                     if (state.aIsChosen) {
@@ -663,7 +665,7 @@ private fun PlaceSheet(
                             pointB.name.isNotBlank() -> pointB.name
                             else -> sheetCoords(pointB.lat, pointB.lon)
                         },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = rtlAware(MaterialTheme.typography.bodySmall),
                         modifier = Modifier.testTag("point-b")
                     )
                 }
@@ -904,7 +906,11 @@ private fun SearchResultRow(result: GeoResult, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().testTag("search-result").clickable { onClick() }
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(result.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                result.name,
+                style = rtlAware(MaterialTheme.typography.bodyLarge),
+                fontWeight = FontWeight.Medium
+            )
             if (result.address.isNotBlank()) {
                 Text(
                     result.address,
@@ -968,7 +974,7 @@ private fun DirectionsOverlay(
                                     named != null -> named.name
                                     else -> tr("My position", "موقعي")
                                 },
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = rtlAware(MaterialTheme.typography.bodyLarge),
                                 modifier = Modifier.testTag("directions-from")
                             )
                         }
@@ -989,7 +995,7 @@ private fun DirectionsOverlay(
                                 state.pointB?.let { b ->
                                     if (b.name.isNotBlank()) b.name else sheetCoords(b.lat, b.lon)
                                 } ?: tr("Search for a destination", "ابحث عن وجهة"),
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = rtlAware(MaterialTheme.typography.bodyLarge),
                                 modifier = Modifier.testTag("directions-to")
                             )
                         }
@@ -1011,6 +1017,12 @@ private fun DirectionsOverlay(
         }
     }
 }
+
+/**
+ * A place name is often Latin even when the interface is Arabic. Without this the paragraph takes
+ * its direction from the name itself and lines up on the wrong side of a right-to-left screen.
+ */
+private fun rtlAware(style: TextStyle): TextStyle = style.copy(textDirection = TextDirection.ContentOrRtl)
 
 /** Five decimals is about a metre: enough to name a spot, short enough to stay on one line. */
 private fun sheetCoords(lat: Double, lon: Double): String =

@@ -138,8 +138,8 @@ object Nominatim {
         lat: Double,
         lon: Double,
         language: String,
-        connectTimeoutMs: Int = 5_000,
-        readTimeoutMs: Int = 8_000
+        connectTimeoutMs: Int = 4_000,
+        readTimeoutMs: Int = 6_000
     ): Result<GeoResult?> {
         return try {
             waitForTheRateLimit()
