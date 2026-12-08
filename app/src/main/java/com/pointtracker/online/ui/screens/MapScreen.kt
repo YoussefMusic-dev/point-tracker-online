@@ -826,6 +826,27 @@ private fun SearchOverlay(state: UiState, vm: AppViewModel, onClose: () -> Unit)
                     Text(tr("Search", "بحث"))
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("Add the result as", "أضف النتيجة"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { vm.setEditingEnd(TripEnd.TO) }) {
+                    Text(
+                        tr("destination", "وجهة"),
+                        fontWeight = if (state.editingEnd == TripEnd.TO) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.testTag("end-to")
+                    )
+                }
+                TextButton(onClick = { vm.setEditingEnd(TripEnd.FROM) }) {
+                    Text(
+                        tr("start", "بداية"),
+                        fontWeight = if (state.editingEnd == TripEnd.FROM) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.testTag("end-from")
+                    )
+                }
+            }
             Text(
                 tr(
                     "The search runs when you tap Search, not while you type: the map server does not allow search-as-you-type.",

@@ -125,6 +125,10 @@ class PlaceSearchTest {
     fun aSearchResultCanBecomeTheStart() {
         assertTrue("no GPS fix arrived on the emulator", Ui.waitForGps(compose))
         openSearch()
+        assertTrue(
+            "the search screen has no way to say the result is the start of the trip",
+            compose.onAllNodesWithTag("end-from").fetchSemanticsNodes().isNotEmpty()
+        )
         compose.onNodeWithTag("end-from").performClick()
         submit("Ramses Station")
         assumeTrue("the search server did not answer from this runner", resultsCameBack())
