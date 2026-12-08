@@ -61,7 +61,13 @@ class SheetDragTest {
         val collapsed = runCatching {
             compose.onNodeWithTag("sheet-title").assertIsNotDisplayed()
         }.isSuccess
-        assertTrue("the sheet did not collapse when its handle was dragged down", collapsed)
+        assertTrue(
+            "the sheet did not collapse when its handle was dragged down " +
+                "(drag callbacks=${com.pointtracker.online.ui.components.MapDebug.sheetDrags}, " +
+                "dragged=${com.pointtracker.online.ui.components.MapDebug.sheetDragPx}, " +
+                "collapsedPx=${com.pointtracker.online.ui.components.MapDebug.sheetCollapsedPx})",
+            collapsed
+        )
 
         compose.onNodeWithTag("sheet-handle").performTouchInput {
             down(center)
@@ -77,6 +83,11 @@ class SheetDragTest {
         val back = runCatching {
             compose.onNodeWithTag("sheet-title").assertIsDisplayed()
         }.isSuccess
-        assertTrue("the sheet did not come back when its handle was dragged up", back)
+        assertTrue(
+            "the sheet did not come back when its handle was dragged up " +
+                "(drag callbacks=${com.pointtracker.online.ui.components.MapDebug.sheetDrags}, " +
+                "dragged=${com.pointtracker.online.ui.components.MapDebug.sheetDragPx})",
+            back
+        )
     }
 }

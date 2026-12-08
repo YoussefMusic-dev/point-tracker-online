@@ -536,6 +536,8 @@ private fun PlaceSheet(
     val collapsedPx = (sheetHeightPx - handlePx).coerceAtLeast(0f)
     val halfPx = collapsedPx * 0.45f
     val stops = listOf(0f, halfPx, collapsedPx)
+    com.pointtracker.online.ui.components.MapDebug.sheetCollapsedPx = collapsedPx
+    com.pointtracker.online.ui.components.MapDebug.sheetOffsetPx = offsetPx
     val settled by animateFloatAsState(
         targetValue = offsetPx.coerceIn(0f, collapsedPx),
         animationSpec = androidx.compose.animation.core.tween(220),
@@ -561,6 +563,8 @@ private fun PlaceSheet(
                     }
                 ) { change, dragAmount ->
                     change.consume()
+                    com.pointtracker.online.ui.components.MapDebug.sheetDrags += 1
+                    com.pointtracker.online.ui.components.MapDebug.sheetDragPx += dragAmount
                     offsetPx = (offsetPx + dragAmount).coerceIn(0f, collapsedPx)
                 }
             }

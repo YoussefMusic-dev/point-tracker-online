@@ -113,11 +113,13 @@ class MapInteractionTest {
         // The honest check is the map's own zoom: a pinch that arrives moves the camera even before
         // the new tiles are painted, and a pinch that never arrives leaves it exactly where it was.
         assertTrue(
-            "pinching in did not zoom the map at all (zoom $zoomBefore then $zoomIn, ${"%.3f".format(inChanged)} of the picture changed)",
+            "pinching in did not zoom the map at all (zoom $zoomBefore then $zoomIn, ${"%.3f".format(inChanged)} of the picture changed, " +
+                "touches=${com.pointtracker.online.ui.components.MapDebug.pinchEvents}, zoom steps=${com.pointtracker.online.ui.components.MapDebug.pinchMoves})",
             zoomIn > zoomBefore + 0.3
         )
         assertTrue(
-            "pinching out did not zoom the map back (zoom $zoomIn then $zoomOut, ${"%.3f".format(outChanged)} of the picture changed)",
+            "pinching out did not zoom the map back (zoom $zoomIn then $zoomOut, ${"%.3f".format(outChanged)} of the picture changed, " +
+                "touches=${com.pointtracker.online.ui.components.MapDebug.pinchEvents}, zoom steps=${com.pointtracker.online.ui.components.MapDebug.pinchMoves})",
             zoomOut < zoomIn - 0.3
         )
         assertTrue("the map stopped responding after the pinches: '$b'", b.contains(","))

@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -40,6 +39,12 @@ object MapDebug {
     @Volatile var zoom: Double = 0.0
     @Volatile var styleLoaded: Boolean = false
     @Volatile var longPresses: Int = 0
+    @Volatile var pinchEvents: Int = 0
+    @Volatile var pinchMoves: Int = 0
+    @Volatile var sheetDrags: Int = 0
+    @Volatile var sheetDragPx: Float = 0f
+    @Volatile var sheetCollapsedPx: Float = 0f
+    @Volatile var sheetOffsetPx: Float = 0f
 }
 
 /** Lets the screen move the real map and read where it is pointing. */
@@ -107,44 +112,8 @@ fun OnlineMap(
 
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var lastSpan by remember { mutableStateOf(0f) }
-
     AndroidView(
-        modifier = modifier.pointerInteropFilter { event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
-                    lastSpan = spanOf(event)
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (event.pointerCount >= 2) {
-                        val span = spanOf(event)
-                        val map = handle.map
-                        if (map != null && lastSpan > 1f && span > 1f) {
-                            val steps = log2(span / lastSpan)
-                            if (abs(steps) > 0.01) {
-                                // The pinch centre is the point the person is pinching around.
-                                val focus = android.graphics.Point(
-                                    ((event.getX(0) + event.getX(1)) / 2f).toInt(),
-                                    ((event.getY(0) + event.getY(1)) / 2f).toInt()
-                                )
-                                map.animateCamera(CameraUpdateFactory.zoomBy(steps.toDouble(), focus), 0)
-                                MapDebug.zoom = map.cameraPosition.zoom
-                            }
-                        }
-                        lastSpan = span
-                        true
-                    } else {
-                        false
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    lastSpan = 0f
-                    false
-                }
-                else -> false
-            }
-        },
+        modifier = modifier,
         factory = { ctx ->
             MapLibre.getInstance(ctx)
             MapView(ctx).apply {
@@ -185,6 +154,7 @@ fun OnlineMap(
                         true
                     }
                 }
+                setOnTouchListener { _, event -> handle.pinchToZoom(event) }
                 handle.mapView = this
             }
         },
@@ -307,6 +277,52 @@ private fun drawOverlays(
 }
 
 /** How far apart the first two fingers are, in pixels. */
+/**
+ * Two-finger zoom, handled on the map view itself. The map library's own scale detector never
+ * fires in this setup, and Compose's interop filter never saw the second finger, but the view does
+ * receive every touch, so the zoom is worked out here from the distance between the fingers.
+ */
+private var lastSpan = 0f
+
+private fun MapHandle.pinchToZoom(event: MotionEvent): Boolean {
+    MapDebug.pinchEvents += 1
+    when (event.actionMasked) {
+        MotionEvent.ACTION_POINTER_DOWN -> {
+            lastSpan = spanOf(event)
+            return true
+        }
+        MotionEvent.ACTION_POINTER_UP -> {
+            lastSpan = spanOf(event)
+            return event.pointerCount > 2
+        }
+        MotionEvent.ACTION_MOVE -> {
+            if (event.pointerCount < 2) return false
+            val span = spanOf(event)
+            val map = map
+            if (map != null && lastSpan > 1f && span > 1f) {
+                val steps = log2(span / lastSpan)
+                if (abs(steps) > 0.005) {
+                    // The pinch centre is the point the person is pinching around.
+                    val focus = android.graphics.Point(
+                        ((event.getX(0) + event.getX(1)) / 2f).toInt(),
+                        ((event.getY(0) + event.getY(1)) / 2f).toInt()
+                    )
+                    map.moveCamera(CameraUpdateFactory.zoomBy(steps.toDouble(), focus))
+                    MapDebug.zoom = map.cameraPosition.zoom
+                    MapDebug.pinchMoves += 1
+                }
+            }
+            lastSpan = span
+            return true
+        }
+        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            lastSpan = 0f
+            return false
+        }
+        else -> return false
+    }
+}
+
 private fun spanOf(event: MotionEvent): Float {
     if (event.pointerCount < 2) return 0f
     val dx = event.getX(0) - event.getX(1)
