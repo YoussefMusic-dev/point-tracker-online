@@ -646,12 +646,18 @@ private fun PlaceSheet(
                         modifier = Modifier.testTag("route-loading")
                     )
                     is RouteState.Unavailable -> Text(
-                        tr(
-                            "No walking route right now (" + route.reason.take(60) +
-                                "), so this is the straight line.",
-                            "لا يوجد مسار مشي الآن (" + route.reason.take(60) +
-                                ")، فالمعروض هو الخط المستقيم."
-                        ),
+                        if (!state.sharePosition)
+                            tr(
+                                "Position sharing is off, so no walking route is asked for. This is the straight line.",
+                                "مشاركة الموقع متوقفة، فالتطبيق لا يطلب مسار مشي. المعروض هو الخط المستقيم."
+                            )
+                        else
+                            tr(
+                                "No walking route right now (" + route.reason.take(60) +
+                                    "), so this is the straight line.",
+                                "لا يوجد مسار مشي الآن (" + route.reason.take(60) +
+                                    ")، فالمعروض هو الخط المستقيم."
+                            ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("route-note")
@@ -685,6 +691,18 @@ private fun PlaceSheet(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("here-name")
+                )
+            }
+
+            if (!state.sharePosition) {
+                Text(
+                    tr(
+                        "Your position stays on the phone: no place name is asked for, no search box, no route request.",
+                        "موقعك يبقى على الهاتف: لا يُطلب اسم المكان، ولا يُرسل مربع بحث، ولا يُطلب مسار."
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("privacy-note")
                 )
             }
 

@@ -72,7 +72,12 @@ data class UiState(
     val editingEnd: TripEnd = TripEnd.TO,
     val startName: String = "",
     /** The name of the place he is standing in, asked for when he taps the GPS control. */
-    val here: HereState = HereState.Idle
+    val here: HereState = HereState.Idle,
+    /**
+     * Whether his position may leave the phone at all. Off means no reverse lookup, no walking
+     * route, and no box around his position on a search. The map and the straight line still work.
+     */
+    val sharePosition: Boolean = true
 ) {
     val pointA: LivePosition? get() = location.displayed
 
@@ -128,6 +133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     centreLon = settings.lastCentreLon,
                     zoom = settings.lastZoom,
                     accuracyWarnings = settings.accuracyWarnings,
+                    sharePosition = sharesPosition(),
                     pointB = loadPointB()
                 )
             }
@@ -209,6 +215,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun searchServerUrl(): String = prefs.getString("geocode_url", null) ?: Nominatim.DEFAULT_URL
 
+    /** Whether a request may carry his position. Stored on the phone, on by default. */
+    fun sharesPosition(): Boolean = prefs.getBoolean("share_position", true)
+
+    /**
+     * Turning sharing off stops the reverse lookup and the walking route and drops the box around
+     * his position from a search. Nothing else changes: the map, the distance and the compass are
+     * worked out on the phone.
+     */
+    fun setSharePosition(on: Boolean) {
+        prefs.edit().putBoolean("share_position", on).apply()
+        _state.update {
+            it.copy(
+                sharePosition = on,
+                here = HereState.Idle,
+                route = RouteState.None
+            )
+        }
+        recompute()
+    }
+
     fun setSearchServer(url: String) {
         val clean = url.trim()
         if (clean.isBlank()) prefs.edit().remove("geocode_url").apply()
@@ -235,8 +261,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _state.update { it.copy(search = SearchState.Searching) }
-        val here = _state.value.pointA?.let { Pair(it.lat, it.lon) }
-            ?: Pair(_state.value.centreLat, _state.value.centreLon)
+        // No box around his position goes into a search when sharing is off: the words he typed
+        // are the whole request.
+        val here = if (!_state.value.sharePosition) null else
+            _state.value.pointA?.let { Pair(it.lat, it.lon) }
+                ?: Pair(_state.value.centreLat, _state.value.centreLon)
         searchJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { Nominatim.search(trimmed, language, near = here) }
             result.fold(
@@ -285,6 +314,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun requestHereName() {
         val position = _state.value.pointA ?: return
+        if (!_state.value.sharePosition) {
+            _state.update { it.copy(here = HereState.Idle) }
+            return
+        }
         val language = if (_state.value.arabic) "ar" else "en"
         val cached = geocodeCache.getHere(position.lat, position.lon, language)
         if (cached != null) {
@@ -496,6 +529,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val cached = routeCache.get(key)
         if (cached != null) {
             _state.update { it.copy(route = RouteState.Ready(cached)) }
+            return
+        }
+
+        if (!_state.value.sharePosition) {
+            // A route would send the start and the destination; with sharing off it is not asked for.
+            _state.update { it.copy(route = RouteState.Unavailable("position sharing is off")) }
             return
         }
 

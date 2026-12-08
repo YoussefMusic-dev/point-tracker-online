@@ -189,6 +189,50 @@ fun SettingsScreen(state: UiState, vm: AppViewModel) {
             }
         }
 
+        SectionCard(title = tr("Privacy", "الخصوصية")) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        tr("Share my position with the map servers", "شارك موقعي مع خوادم الخريطة"),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        tr(
+                            "On: a search sends a box around where you are standing, and a walking route sends your start and destination. Off: a search sends only the words you type, no walking route is asked for, and the map and the straight line keep working.",
+                            "مفعّل: البحث يرسل مربعًا حول مكانك، ومسار المشي يرسل نقطة البداية والوجهة. متوقف: البحث يرسل الكلمات التي تكتبها فقط، ولا يُطلب مسار مشي، والخريطة والخط المستقيم يعملان كما هما."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.sharePosition,
+                    onCheckedChange = { vm.setSharePosition(it) },
+                    modifier = Modifier.testTag("share-position")
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(tr("What leaves the phone", "ما الذي يخرج من الهاتف"), style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tr(
+                    "Search: the words you type go to OpenStreetMap's Nominatim server, and while sharing is on, a box around your position so nearby results come first. Walking route: your start and destination coordinates go to the OpenStreetMap routing server. The map loads its tiles from OpenFreeMap's free tile server, which sees the area you are looking at, not your position. Saved places, the distance and the compass never leave the phone.",
+                    "البحث: الكلمات التي تكتبها تذهب إلى خادم Nominatim التابع لخرائط الشارع المفتوح، ومع تفعيل مشاركة الموقع يُرسل أيضًا مربع حول موقعك حتى تأتي النتائج القريبة أولًا. مسار المشي: إحداثيات البداية والوجهة تذهب إلى خادم التوجيه التابع لخرائط الشارع المفتوح. الخريطة تُحمّل بلاطاتها من خادم OpenFreeMap المجاني، وهو يرى المنطقة التي تنظر إليها لا موقعك. الأماكن المحفوظة والمسافة والبوصلة لا تخرج من الهاتف."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                tr(
+                    "The offline app, Point Tracker Egypt, sends nothing at all.",
+                    "التطبيق الذي يعمل بدون إنترنت، متتبع النقاط مصر، لا يرسل أي شيء على الإطلاق."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         SectionCard(title = tr("About", "عن التطبيق")) {
             KeyValueRow(tr("App", "التطبيق"), tr("Point Tracker Online", "متتبع النقاط أونلاين"))
             KeyValueRow(tr("Version", "الإصدار"), BuildConfig.VERSION_NAME)
@@ -196,8 +240,8 @@ fun SettingsScreen(state: UiState, vm: AppViewModel) {
             Spacer(Modifier.height(6.dp))
             Text(
                 tr(
-                    "This app needs the internet for the map only. Your position, the distance to Point B and every saved place work with no connection at all.",
-                    "هذا التطبيق يحتاج الإنترنت للخريطة فقط. موقعك والمسافة إلى النقطة ب وكل الأماكن المحفوظة تعمل بدون أي اتصال."
+                    "This app uses the internet for the map, for a search and for a walking route. Your position, the distance to Point B and every saved place work with no connection at all.",
+                    "هذا التطبيق يستخدم الإنترنت للخريطة والبحث ومسار المشي. موقعك والمسافة إلى النقطة ب وكل الأماكن المحفوظة تعمل بدون أي اتصال."
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
