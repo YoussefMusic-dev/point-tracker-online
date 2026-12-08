@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -28,19 +27,20 @@ import org.maplibre.android.maps.Style
 /** Lets the screen move the real map and read where it is pointing. */
 class MapHandle {
     var mapView: MapView? = null
+    var map: MapLibreMap? = null
     var onCentreChanged: ((Double, Double, Double) -> Unit)? = null
     var onLongPress: ((Double, Double) -> Unit)? = null
     var onTap: ((Double, Double) -> Unit)? = null
 
     fun centre(): Pair<Double, Double>? {
-        val position = mapView?.cameraPosition ?: return null
-        return Pair(position.target.latitude, position.target.longitude)
+        val target = map?.cameraPosition?.target ?: return null
+        return Pair(target.latitude, target.longitude)
     }
 
-    fun zoomLevel(): Double = mapView?.cameraPosition?.zoom ?: 15.0
+    fun zoomLevel(): Double = map?.cameraPosition?.zoom ?: 15.0
 
     fun moveTo(lat: Double, lon: Double) {
-        val map = mapView ?: return
+        val map = map ?: return
         map.cameraPosition = CameraPosition.Builder()
             .target(LatLng(lat, lon))
             .zoom(map.cameraPosition?.zoom ?: 15.0)
@@ -48,17 +48,12 @@ class MapHandle {
     }
 
     fun zoomIn() {
-        mapView?.animateCamera(CameraUpdateFactory.zoomIn(), 220)
+        map?.animateCamera(CameraUpdateFactory.zoomIn(), 220)
     }
 
     fun zoomOut() {
-        mapView?.animateCamera(CameraUpdateFactory.zoomOut(), 220)
+        map?.animateCamera(CameraUpdateFactory.zoomOut(), 220)
     }
-}
-
-/** Holds the map the view is showing, because the view itself only hands it over asynchronously. */
-private class MapRef {
-    var map: MapLibreMap? = null
 }
 
 /**
@@ -92,7 +87,6 @@ fun OnlineMap(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val mapRef = remember { MapRef() }
 
     AndroidView(
         modifier = modifier,
@@ -103,7 +97,7 @@ fun OnlineMap(
                 onStart()
                 onResume()
                 getMapAsync { map ->
-                    mapRef.map = map
+                    handle.map = map
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(initialLat, initialLon))
                         .zoom(initialZoom)
@@ -113,11 +107,10 @@ fun OnlineMap(
                     }
                     map.addOnCameraIdleListener {
                         val position = map.cameraPosition
-                        handle.onCentreChanged?.invoke(
-                            position.target.latitude,
-                            position.target.longitude,
-                            position.zoom
-                        )
+                        val target = position.target
+                        if (target != null) {
+                            handle.onCentreChanged?.invoke(target.latitude, target.longitude, position.zoom)
+                        }
                     }
                     map.addOnMapClickListener { point ->
                         if (point != null) handle.onTap?.invoke(point.latitude, point.longitude)
@@ -132,7 +125,7 @@ fun OnlineMap(
             }
         },
         update = { view ->
-            val map = mapRef.map ?: return@AndroidView
+            val map = handle.map ?: return@AndroidView
             if (map.style == null) return@AndroidView
             drawOverlays(view.context, map, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
         }
@@ -156,6 +149,7 @@ fun OnlineMap(
             handle.mapView?.onStop()
             handle.mapView?.onDestroy()
             handle.mapView = null
+            handle.map = null
         }
     }
 
