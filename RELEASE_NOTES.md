@@ -1,26 +1,29 @@
-# Point Tracker Online 1.0.1
+# Point Tracker Online 1.0.2
 
-Adds the walking route, and the line between the two points, to the online Point Tracker.
+Adds place search, the map screen you can read at a glance, sharing, and a saved place you can edit.
 
-- **A drawn line from Point A to Point B.** A dotted blue line on the map, updating as either point
-  moves. Point B is now the red teardrop pin, and Point A is the green dot on your position.
-- **A real walking route along the streets**, drawn as a dotted blue line with a small pill on it
-  showing the walking time in minutes. The route distance and walking time appear in the card above
-  the straight-line distance, which stays as the secondary figure.
-- **The routing server** is the public Valhalla server run by FOSSGIS: free, no account, no key, no
-  card. Its terms ask for an identifying user agent, the OpenStreetMap credit, and no more than one
-  request a second; the app asks once when the two points change and keeps the answer.
-- **Quiet fallback.** If the routing server is slow, down, or has no route between the two points,
-  the app keeps the straight line, the compass and everything else, and shows one short line saying
-  the walking route is not available. No error dialog, no broken screen.
-- **A start point you choose yourself.** After picking a destination, you can pick the start on the
-  map instead of using your own position. The card then says in orange that Point A is a point you
-  picked and not where you are, your real position stays visible as a blue dot, and one tap on "Use
-  my position" puts Point A back where it belongs. The walking route and its time are worked out
-  from whichever Point A is active.
-- **Saved places**: tapping a saved place, or its Set as B button, makes it the destination.
+- **Search a place by name.** Type a street or a place name, tap Search, and pick from the results.
+  A result becomes the destination, or the start of the trip if you chose that. The search runs when
+  you tap Search and never while you type, which is what the map server's rules require, and a
+  search you already made is answered from the phone instead of being sent again.
+- **The map screen.** The search field sits at the top of the map with the map underneath it. Share,
+  the directions arrow and the location pin float on the right. A sheet at the bottom names the
+  place the screen is about, with the distance from A, the walking time and the two ends of the
+  trip. Map, Places and Settings stay along the bottom.
+- **The location pin names where you are.** Tapping it brings the map back to you and asks the
+  place server what the spot you are standing on is called, so the sheet reads the name of the
+  place, not only the coordinates. The coordinates are rounded before the question is asked, so
+  standing still never repeats it, and if the name cannot be fetched the sheet says so and keeps the
+  coordinates rather than going blank.
+- **Share sends something the other person can use.** The name if there is one, the coordinates,
+  and an OpenStreetMap link that opens at that point. Nothing else.
+- **A saved place opens and can be edited**: its name, its category, its notes, and its latitude and
+  longitude. A coordinate that is not a coordinate is refused instead of stored.
+- **The place search server** is OpenStreetMap's Nominatim: free, no account, no key, no card. One
+  request a second at most, an identifying user agent, results kept on the phone, and the server
+  address itself can be changed in Settings without a new build.
 
-Everything else is unchanged: no account, no card, no analytics, still free, and the position, the
+Everything else is unchanged: no account, no card, no analytics, still free, and your position, your
 saved places, the distance and the compass keep working with no internet at all.
 
 Not in this app: offline map packages, turn-by-turn directions, compound path editing and walking
