@@ -1,12 +1,12 @@
 package com.pointtracker.online.ui.components
 
 import android.content.Context
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -21,6 +21,7 @@ import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
@@ -55,10 +56,15 @@ class MapHandle {
     }
 }
 
+/** Holds the map the view is showing, because the view itself only hands it over asynchronously. */
+private class MapRef {
+    var map: MapLibreMap? = null
+}
+
 /**
  * The online map. The tiles are OpenStreetMap data served as vector tiles by OpenFreeMap's free
- * public instance, drawn with this app's own style file, so the look is ours and nothing is
- * downloaded ahead of time.
+ * public instance and drawn with this app's own style file, so the look is ours, nothing is
+ * downloaded ahead of time, and there is no account, key or card anywhere in the path.
  */
 @Composable
 fun OnlineMap(
@@ -86,16 +92,18 @@ fun OnlineMap(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val mapRef = remember { MapRef() }
 
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             MapLibre.getInstance(ctx)
             MapView(ctx).apply {
-                onCreate(null)
+                onCreate(null as android.os.Bundle?)
                 onStart()
                 onResume()
                 getMapAsync { map ->
+                    mapRef.map = map
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(initialLat, initialLon))
                         .zoom(initialZoom)
@@ -112,17 +120,19 @@ fun OnlineMap(
                         )
                     }
                     map.addOnMapClickListener { point ->
-                        handle.onTap?.invoke(point.latitude, point.longitude)
+                        if (point != null) handle.onTap?.invoke(point.latitude, point.longitude)
+                        false
                     }
                     map.addOnMapLongClickListener { point ->
-                        handle.onLongPress?.invoke(point.latitude, point.longitude)
+                        if (point != null) handle.onLongPress?.invoke(point.latitude, point.longitude)
+                        true
                     }
                 }
                 handle.mapView = this
             }
         },
         update = { view ->
-            val map = view.map ?: return@AndroidView
+            val map = mapRef.map ?: return@AndroidView
             if (map.style == null) return@AndroidView
             drawOverlays(view.context, map, places, pointA, pointB, route, routeLabel, aChosen, livePoint)
         }
@@ -158,7 +168,7 @@ fun OnlineMap(
 
 private fun drawOverlays(
     context: Context,
-    map: org.maplibre.android.maps.MapLibreMap,
+    map: MapLibreMap,
     places: List<SavedPlace>,
     pointA: Pair<Double, Double>?,
     pointB: PointB?,
@@ -181,10 +191,11 @@ private fun drawOverlays(
 
         if (!routeLabel.isNullOrBlank()) {
             val middle = route[route.size / 2]
-            val pill = MarkerOptions()
-                .position(LatLng(middle.first, middle.second))
-                .icon(icons.fromDrawable(pillDrawable(context, routeLabel)))
-            map.addMarker(pill)
+            map.addMarker(
+                MarkerOptions()
+                    .position(LatLng(middle.first, middle.second))
+                    .icon(icons.fromBitmap(pillBitmap(context, routeLabel)))
+            )
         }
     }
 
@@ -203,7 +214,7 @@ private fun drawOverlays(
         map.addMarker(
             MarkerOptions()
                 .position(LatLng(place.lat, place.lon))
-                .icon(icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#9334E6"), 16)))
+                .icon(icons.fromBitmap(dotBitmap(context, android.graphics.Color.parseColor("#9334E6"), 16)))
         )
     }
 
@@ -212,7 +223,7 @@ private fun drawOverlays(
         map.addMarker(
             MarkerOptions()
                 .position(LatLng(livePoint.first, livePoint.second))
-                .icon(icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#1A73E8"), 18)))
+                .icon(icons.fromBitmap(dotBitmap(context, android.graphics.Color.parseColor("#1A73E8"), 18)))
         )
     }
 
@@ -221,32 +232,31 @@ private fun drawOverlays(
         map.addMarker(
             MarkerOptions()
                 .position(LatLng(pointB.lat, pointB.lon))
-                .icon(icons.fromDrawable(pin(context, android.graphics.Color.parseColor("#EA4335"), 30)))
+                .icon(icons.fromBitmap(pinBitmap(context, android.graphics.Color.parseColor("#EA4335"), 30)))
         )
     }
 
     if (pointA != null) {
-        val chosen = aChosen
         map.addMarker(
             MarkerOptions()
                 .position(LatLng(pointA.first, pointA.second))
                 .icon(
-                    if (chosen) icons.fromDrawable(pin(context, android.graphics.Color.parseColor("#F9AB00"), 30))
-                    else icons.fromDrawable(dot(context, android.graphics.Color.parseColor("#188038"), 24))
+                    if (aChosen) icons.fromBitmap(pinBitmap(context, android.graphics.Color.parseColor("#F9AB00"), 30))
+                    else icons.fromBitmap(dotBitmap(context, android.graphics.Color.parseColor("#188038"), 24))
                 )
         )
     }
 }
 
 /** A teardrop map pin: round head with a white ring, point at the bottom on the place itself. */
-private fun pin(context: Context, color: Int, sizeDp: Int): Drawable {
+private fun pinBitmap(context: Context, color: Int, sizeDp: Int): Bitmap {
     val density = context.resources.displayMetrics.density
     val radius = sizeDp * density / 2f
     val width = radius * 2f + 4f * density
     val height = radius * 2f + radius * 1.7f + 4f * density
-    val bitmap = android.graphics.Bitmap.createBitmap(
+    val bitmap = Bitmap.createBitmap(
         width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1),
-        android.graphics.Bitmap.Config.ARGB_8888
+        Bitmap.Config.ARGB_8888
     )
     val canvas = android.graphics.Canvas(bitmap)
     val cx = width / 2f
@@ -273,10 +283,10 @@ private fun pin(context: Context, color: Int, sizeDp: Int): Drawable {
         this.color = android.graphics.Color.WHITE
     }
     canvas.drawCircle(cx, cy, radius * 0.40f, hole)
-    return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
+    return bitmap
 }
 
-private fun pillDrawable(context: Context, text: String): Drawable {
+private fun pillBitmap(context: Context, text: String): Bitmap {
     val density = context.resources.displayMetrics.density
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.parseColor("#3C4043")
@@ -288,9 +298,7 @@ private fun pillDrawable(context: Context, text: String): Drawable {
     val width = (paint.measureText(text) + padH * 2f).coerceAtLeast(20f)
     val metrics = paint.fontMetrics
     val height = ((metrics.descent - metrics.ascent) + padV * 2f).coerceAtLeast(20f)
-    val bitmap = android.graphics.Bitmap.createBitmap(
-        width.toInt(), height.toInt(), android.graphics.Bitmap.Config.ARGB_8888
-    )
+    val bitmap = Bitmap.createBitmap(width.toInt(), height.toInt(), Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     val radius = height / 2f
     val background = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -304,16 +312,22 @@ private fun pillDrawable(context: Context, text: String): Drawable {
     }
     canvas.drawRoundRect(0f, 0f, width, height, radius, radius, border)
     canvas.drawText(text, padH, padV - metrics.ascent, paint)
-    return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
+    return bitmap
 }
 
-private fun dot(context: Context, color: Int, sizeDp: Int): Drawable {
+private fun dotBitmap(context: Context, color: Int, sizeDp: Int): Bitmap {
     val density = context.resources.displayMetrics.density
     val size = (sizeDp * density).toInt().coerceAtLeast(8)
-    return GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(color)
-        setStroke((2 * density).toInt().coerceAtLeast(2), android.graphics.Color.WHITE)
-        setSize(size, size)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    val centre = size / 2f
+    val white = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
     }
+    canvas.drawCircle(centre, centre, centre, white)
+    val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+    }
+    canvas.drawCircle(centre, centre, centre - 2f * density, fill)
+    return bitmap
 }
