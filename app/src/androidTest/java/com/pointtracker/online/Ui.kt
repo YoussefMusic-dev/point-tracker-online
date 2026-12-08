@@ -3,6 +3,7 @@ package com.pointtracker.online
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,6 +40,17 @@ object Ui {
     fun textOfTag(rule: ComposeTestRule, tag: String): String {
         return try {
             val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+            val texts = node.config.getOrNull(SemanticsProperties.Text)
+            texts?.joinToString(" ") { it.text } ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    /** The text of the first node carrying this tag, for lists where several share one tag. */
+    fun firstTextOfTag(rule: ComposeTestRule, tag: String): String {
+        return try {
+            val node = rule.onAllNodesWithTag(tag).onFirst().fetchSemanticsNode()
             val texts = node.config.getOrNull(SemanticsProperties.Text)
             texts?.joinToString(" ") { it.text } ?: ""
         } catch (_: Throwable) {

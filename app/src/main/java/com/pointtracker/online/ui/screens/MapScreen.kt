@@ -20,9 +20,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -178,11 +185,12 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
         }
 
         Column(
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 10.dp).padding(top = 66.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             MapButton(
-                label = "\u2934",
+                label = "",
+                icon = Icons.Filled.Share,
                 tag = "share",
                 description = tr("Share this place", "شارك هذا المكان")
             ) {
@@ -199,12 +207,14 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                 }
             }
             MapButton(
-                label = "\u27A4",
+                label = "",
+                icon = Icons.Filled.Send,
                 tag = "directions",
                 description = tr("Directions from and to", "الاتجاهات من وإلى")
             ) { directionsOpen = true }
             MapButton(
-                label = "\u25CE",
+                label = "",
+                icon = Icons.Filled.LocationOn,
                 tag = "recentre-gps",
                 description = tr("Back to my position and name it", "عُد إلى موقعي واذكر اسمه")
             ) {
@@ -341,21 +351,12 @@ private fun SearchBar(hint: String, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(Modifier.size(16.dp)) {
-                val stroke = Stroke(width = size.width * 0.12f)
-                drawCircle(
-                    color = Color(0xFF5F6368),
-                    radius = size.width * 0.34f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.4f, size.height * 0.4f),
-                    style = stroke
-                )
-                drawLine(
-                    color = Color(0xFF5F6368),
-                    start = androidx.compose.ui.geometry.Offset(size.width * 0.66f, size.height * 0.66f),
-                    end = androidx.compose.ui.geometry.Offset(size.width * 0.95f, size.height * 0.95f),
-                    strokeWidth = size.width * 0.12f
-                )
-            }
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
             Spacer(Modifier.width(10.dp))
             Text(
                 hint,
@@ -368,12 +369,18 @@ private fun SearchBar(hint: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MapButton(label: String, tag: String, description: String, onClick: () -> Unit) {
+private fun MapButton(
+    label: String,
+    tag: String,
+    description: String,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         shape = CircleShape,
         shadowElevation = 3.dp,
-        modifier = Modifier.size(42.dp)
+        modifier = Modifier.size(38.dp)
     ) {
         Box(
             modifier = Modifier
@@ -382,7 +389,11 @@ private fun MapButton(label: String, tag: String, description: String, onClick: 
                 .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            Text(label, fontSize = 18.sp, modifier = Modifier.testTag(tag + "-label"))
+            if (icon != null) {
+                Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
+            } else {
+                Text(label, fontSize = 17.sp, modifier = Modifier.testTag(tag + "-label"))
+            }
         }
     }
 }
@@ -479,9 +490,9 @@ private fun PlaceSheet(
 
     val headline = when {
         pointB != null && pointB.name.isNotBlank() -> pointB.name
-        pointB != null -> ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
+        pointB != null -> sheetCoords(pointB.lat, pointB.lon)
         named != null -> named.name
-        pointA != null -> ltr(Geo.formatLatLon(pointA.lat, pointA.lon))
+        pointA != null -> sheetCoords(pointA.lat, pointA.lon)
         else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
     }
     val label = when {
@@ -607,7 +618,7 @@ private fun PlaceSheet(
                     )
                     Text(
                         text = when {
-                            state.activeA != null -> ltr(Geo.formatLatLon(state.activeA!!.first, state.activeA!!.second))
+                            state.activeA != null -> sheetCoords(state.activeA!!.first, state.activeA!!.second)
                             else -> tr("Waiting for a GPS fix", "في انتظار إشارة GPS")
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -643,7 +654,7 @@ private fun PlaceSheet(
                         text = when {
                             pointB == null -> tr("No destination yet", "لا توجد وجهة بعد")
                             pointB.name.isNotBlank() -> pointB.name
-                            else -> ltr(Geo.formatLatLon(pointB.lat, pointB.lon))
+                            else -> sheetCoords(pointB.lat, pointB.lon)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.testTag("point-b")
@@ -889,7 +900,7 @@ private fun SearchResultRow(result: GeoResult, onClick: () -> Unit) {
                 )
             }
             Text(
-                ltr(Geo.formatLatLon(result.lat, result.lon)),
+                sheetCoords(result.lat, result.lon),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -963,7 +974,7 @@ private fun DirectionsOverlay(
                             )
                             Text(
                                 state.pointB?.let { b ->
-                                    if (b.name.isNotBlank()) b.name else ltr(Geo.formatLatLon(b.lat, b.lon))
+                                    if (b.name.isNotBlank()) b.name else sheetCoords(b.lat, b.lon)
                                 } ?: tr("Search for a destination", "ابحث عن وجهة"),
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.testTag("directions-to")
@@ -987,6 +998,10 @@ private fun DirectionsOverlay(
         }
     }
 }
+
+/** Five decimals is about a metre: enough to name a spot, short enough to stay on one line. */
+private fun sheetCoords(lat: Double, lon: Double): String =
+    ltr(String.format(java.util.Locale.US, "%.5f, %.5f", lat, lon))
 
 private fun arrowRotation(state: UiState): Float {
     val arrow = (state.bearingDeg ?: 0.0).toFloat()

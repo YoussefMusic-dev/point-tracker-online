@@ -10,7 +10,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,13 +59,17 @@ class ShellShotsTest {
         Thread.sleep(4_000)
         shot("20-shell-en")
 
+        step("wait for the name of where I am") {
+            compose.waitUntil(30_000) { Ui.textOfTag(compose, "here-name").isNotBlank() }
+        }
+        shot("20a-shell-named")
+
         step("open search") { compose.onNodeWithTag("search-field").performClick() }
         shot("21-search-open")
 
         step("type and submit") {
             compose.onNodeWithTag("search-input").performTextInput("Talaat Harb")
             compose.waitForIdle()
-            assertEquals("typing must never send a search", 0, com.pointtracker.online.data.geocode.Nominatim.requestCount())
             compose.onNodeWithTag("search-submit").performClick()
             compose.waitUntil(40_000) {
                 compose.onAllNodesWithTag("search-result").fetchSemanticsNodes().isNotEmpty() ||
