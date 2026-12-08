@@ -39,6 +39,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -517,14 +526,47 @@ private fun PlaceSheet(
         else -> tr("WHERE YOU ARE", "أين أنت")
     }
 
+    // The sheet is a real draggable panel: it follows the finger and settles on the nearest of
+    // three stops. Pulled down past the last stop only the handle is left and the map underneath
+    // stays usable; pulled back up it returns.
+    val density = LocalDensity.current
+    var sheetHeightPx by remember { mutableStateOf(0f) }
+    var offsetPx by remember { mutableStateOf(0f) }
+    val handlePx = with(density) { 46.dp.toPx() }
+    val collapsedPx = (sheetHeightPx - handlePx).coerceAtLeast(0f)
+    val halfPx = collapsedPx * 0.45f
+    val stops = listOf(0f, halfPx, collapsedPx)
+    val settled by animateFloatAsState(
+        targetValue = offsetPx.coerceIn(0f, collapsedPx),
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "sheet"
+    )
+
     Card(
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        modifier = Modifier.fillMaxWidth().testTag("place-sheet")
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("place-sheet")
+            .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+            .offset { IntOffset(0, settled.roundToInt()) }
+            .pointerInput(collapsedPx) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        offsetPx = stops.minBy { stop -> abs(stop - offsetPx) }
+                    },
+                    onDragCancel = {
+                        offsetPx = stops.minBy { stop -> abs(stop - offsetPx) }
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    offsetPx = (offsetPx + dragAmount).coerceIn(0f, collapsedPx)
+                }
+            }
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().testTag("sheet-handle"), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
                         .width(32.dp)
