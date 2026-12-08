@@ -173,15 +173,6 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                 }
             }
             MapStatus(state, onRetry = { vm.probeNow() })
-            Text(
-                text = "\u00a9 OpenStreetMap contributors",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .background(Color(0xB3000000), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
         }
 
         Column(
@@ -221,8 +212,18 @@ fun MapScreen(state: UiState, vm: AppViewModel, onRequestPermission: () -> Unit)
                 recentreToken += 1
                 vm.nameHere()
             }
-            MapButton(label = "+", tag = "zoom-in", description = tr("Zoom in", "تكبير")) { handle.zoomIn() }
-            MapButton(label = "\u2212", tag = "zoom-out", description = tr("Zoom out", "تصغير")) { handle.zoomOut() }
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp).padding(top = 66.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            MapButton(label = "+", tag = "zoom-in", description = tr("Zoom in", "تكبير"), size = 32.dp) {
+                handle.zoomIn()
+            }
+            MapButton(label = "\u2212", tag = "zoom-out", description = tr("Zoom out", "تصغير"), size = 32.dp) {
+                handle.zoomOut()
+            }
         }
 
         Column(
@@ -374,13 +375,14 @@ private fun MapButton(
     tag: String,
     description: String,
     icon: ImageVector? = null,
+    size: androidx.compose.ui.unit.Dp = 38.dp,
     onClick: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         shape = CircleShape,
         shadowElevation = 3.dp,
-        modifier = Modifier.size(38.dp)
+        modifier = Modifier.size(size)
     ) {
         Box(
             modifier = Modifier
@@ -392,7 +394,11 @@ private fun MapButton(
             if (icon != null) {
                 Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
             } else {
-                Text(label, fontSize = 17.sp, modifier = Modifier.testTag(tag + "-label"))
+                Text(
+                    label,
+                    fontSize = if (size < 36.dp) 15.sp else 17.sp,
+                    modifier = Modifier.testTag(tag + "-label")
+                )
             }
         }
     }
@@ -583,10 +589,11 @@ private fun PlaceSheet(
 
             if (named != null) {
                 Text(
-                    tr("You are near ", "أنت قريب من ") + named.name +
-                        if (named.address.isNotBlank()) "  \u00b7  " + named.address else "",
+                    tr("You are near ", "أنت قريب من ") + named.name,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("here-name")
                 )
             } else if (here is HereState.Naming) {
@@ -756,6 +763,12 @@ private fun PlaceSheet(
                     )
                 }
             }
+            Text(
+                text = "\u00a9 OpenStreetMap contributors",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
