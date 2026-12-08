@@ -225,6 +225,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setSharePosition(on: Boolean) {
         prefs.edit().putBoolean("share_position", on).apply()
+        if (!on) {
+            // An answer already on its way is dropped rather than shown: sharing is off now, and a
+            // name that arrived after the switch was turned off would still have cost a request.
+            hereJob?.cancel()
+            routeJob?.cancel()
+            hereAt = null
+        }
         _state.update {
             it.copy(
                 sharePosition = on,

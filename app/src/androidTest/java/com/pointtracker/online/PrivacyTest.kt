@@ -57,6 +57,10 @@ class PrivacyTest {
         }
         Shots.capture("30-sharing-off")
 
+        // An answer that was already on its way when the switch went off must not land on the
+        // sheet, so give it a moment to be dropped.
+        Thread.sleep(2_000)
+
         // Tapping the GPS control normally asks the place server what this spot is called. With
         // sharing off it must not ask at all.
         val before = Nominatim.requestCount()
