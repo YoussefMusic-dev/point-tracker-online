@@ -113,11 +113,9 @@ fun OnlineMap(
                     }
                     map.addOnMapClickListener { point ->
                         handle.onTap?.invoke(point.latitude, point.longitude)
-                        false
                     }
                     map.addOnMapLongClickListener { point ->
                         handle.onLongPress?.invoke(point.latitude, point.longitude)
-                        true
                     }
                 }
                 handle.mapView = this
@@ -176,9 +174,9 @@ private fun drawOverlays(
     // route at a glance. Drawn first so the two points sit on top of it.
     if (route.size >= 2) {
         val line = PolylineOptions()
-            .addAll(route.map { LatLng(it.first, it.second) })
             .color(android.graphics.Color.parseColor("#1A73E8"))
             .width(7f)
+        for (step in route) line.add(LatLng(step.first, step.second))
         map.addPolyline(line)
 
         if (!routeLabel.isNullOrBlank()) {
