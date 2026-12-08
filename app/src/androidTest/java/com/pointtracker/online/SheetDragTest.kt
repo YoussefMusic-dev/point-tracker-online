@@ -57,10 +57,15 @@ class SheetDragTest {
         compose.waitForIdle()
         Thread.sleep(900)
         Shots.capture("29-sheet-collapsed")
+        Shots.note(
+            "sheet-drag",
+            "drag callbacks=${com.pointtracker.online.ui.components.MapDebug.sheetDrags} " +
+                "dragged=${com.pointtracker.online.ui.components.MapDebug.sheetDragPx} " +
+                "collapsedAt=${com.pointtracker.online.ui.components.MapDebug.sheetCollapsedPx} " +
+                "titleStillThere=${compose.onAllNodesWithTag("sheet-title").fetchSemanticsNodes().isNotEmpty()}"
+        )
 
-        val collapsed = runCatching {
-            compose.onNodeWithTag("sheet-title").assertIsNotDisplayed()
-        }.isSuccess
+        val collapsed = compose.onAllNodesWithTag("sheet-title").fetchSemanticsNodes().isEmpty()
         assertTrue(
             "the sheet did not collapse when its handle was dragged down " +
                 "(drag callbacks=${com.pointtracker.online.ui.components.MapDebug.sheetDrags}, " +

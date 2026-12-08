@@ -5,7 +5,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertTrue
@@ -48,7 +50,10 @@ class ArabicLayoutTest {
         Ui.openTab(compose, 0)
         compose.onNodeWithText("النقطة أ \u00b7 من").assertIsDisplayed()
         compose.onNodeWithText("النقطة ب \u00b7 إلى").assertIsDisplayed()
-        Shots.capture("05-map-ar")
+        // A picture of the map is only worth anything once the map has painted.
+        runCatching { compose.onNodeWithTag("recentre-gps").performClick() }
+        Thread.sleep(3_000)
+        Shots.capturePainted("05-map-ar")
 
         Ui.openTab(compose, 1)
         compose.onNodeWithText("الأماكن المحفوظة").assertIsDisplayed()

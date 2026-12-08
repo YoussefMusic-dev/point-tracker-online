@@ -109,6 +109,11 @@ class MapInteractionTest {
 
         val b = setBAtMapCentre()
         println("pinch inChanged=$inChanged outChanged=$outChanged zooms=$zoomBefore/$zoomIn/$zoomOut pointB=$b")
+        Shots.note(
+            "pinch-zoom",
+            "zoom before=$zoomBefore after pinch in=$zoomIn after pinch out=$zoomOut " +
+                "picture changed in=${"%.3f".format(inChanged)} out=${"%.3f".format(outChanged)}"
+        )
 
         // The honest check is the map's own zoom: a pinch that arrives moves the camera even before
         // the new tiles are painted, and a pinch that never arrives leaves it exactly where it was.

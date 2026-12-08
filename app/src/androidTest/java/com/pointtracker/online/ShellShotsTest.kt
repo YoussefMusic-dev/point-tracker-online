@@ -146,8 +146,7 @@ class ShellShotsTest {
             compose.onNodeWithTag("recentre-gps").performClick()
             Thread.sleep(2_500)
         }
-        waitForMapPaint()
-        shot("26-shell-ar")
+        Shots.capturePainted("26-shell-ar")
 
         // The same two states in Arabic, because that is how he reads the app.
         step("search in arabic") {
@@ -171,7 +170,15 @@ class ShellShotsTest {
         }
         Thread.sleep(3_000)
         waitForMapPaint()
-        shot("26b-search-destination-ar")
+        Shots.capturePainted("26b-search-destination-ar")
+
+        step("clear the destination, still in arabic") {
+            assertTrue(Ui.clickAnyOf(compose, listOf("Clear B", "امسح ب")))
+            compose.onNodeWithTag("recentre-gps").performClick()
+        }
+        Thread.sleep(3_000)
+        // The map screen itself in Arabic, with nothing else going on, and the map painted.
+        Shots.capturePainted("26c-map-rest-ar")
 
         step("back to english") {
             Ui.openTab(compose, 2)

@@ -11,6 +11,25 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** Screenshots land in the app's files dir and are pulled off the emulator by CI. */
+/**
+ * True when the map band of a picture has real cartography on it: a blank map is one flat colour,
+ * a drawn map is not.
+ */
+fun mapPainted(bitmap: Bitmap): Boolean {
+    val seen = HashSet<Int>()
+    var y = (bitmap.height * 0.22f).toInt()
+    val bottom = (bitmap.height * 0.52f).toInt()
+    while (y < bottom) {
+        var x = 0
+        while (x < bitmap.width) {
+            seen.add(bitmap.getPixel(x, y))
+            x += 8
+        }
+        y += 8
+    }
+    return seen.size > 25
+}
+
 object Shots {
     private val dir: File by lazy {
         File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "shots").apply { mkdirs() }
@@ -18,6 +37,38 @@ object Shots {
 
     fun capture(name: String): File {
         val bitmap: Bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val file = File(dir, "$name.png")
+        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        assertTrue("screenshot $name came out empty", file.length() > 5_000)
+        return file
+    }
+
+    /**
+     * A picture of the map is only worth sending when the map is on it. The map's GL surface can
+     * come back empty for a frame, so this takes the shot again until cartography is there.
+     */
+    fun capturePainted(name: String, attempts: Int = 8): File {
+        var last: Bitmap? = null
+        repeat(attempts) {
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            last = bitmap
+            if (mapPainted(bitmap)) {
+                return write(name, bitmap)
+            }
+            println("the map was not painted yet for $name, taking the picture again")
+            Thread.sleep(1_500)
+        }
+        println("the map never painted for $name")
+        return write(name, last!!)
+    }
+
+    /** A line of numbers from a test, kept next to the pictures so the run carries its own proof. */
+    fun note(name: String, text: String) {
+        File(dir, "$name.txt").writeText(text)
+        println(text)
+    }
+
+    private fun write(name: String, bitmap: Bitmap): File {
         val file = File(dir, "$name.png")
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         assertTrue("screenshot $name came out empty", file.length() > 5_000)

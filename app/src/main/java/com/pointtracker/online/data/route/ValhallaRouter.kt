@@ -45,7 +45,26 @@ object ValhallaRouter {
         "X-Client-Id" to CLIENT_ID
     )
 
+    /**
+     * A walking route, with one retry: the public routing server drops a request now and then, and
+     * a person tapping for a route should not be told there is none because of one bad answer.
+     */
     fun fetch(
+        aLat: Double,
+        aLon: Double,
+        bLat: Double,
+        bLon: Double,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS
+    ): Result<WalkingRoute> {
+        val first = attempt(aLat, aLon, bLat, bLon, connectTimeoutMs, readTimeoutMs)
+        if (first.isSuccess) return first
+        Thread.sleep(1_500)
+        val second = attempt(aLat, aLon, bLat, bLon, connectTimeoutMs, readTimeoutMs)
+        return if (second.isSuccess) second else first
+    }
+
+    private fun attempt(
         aLat: Double,
         aLon: Double,
         bLat: Double,

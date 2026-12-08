@@ -545,6 +545,9 @@ private fun PlaceSheet(
         animationSpec = androidx.compose.animation.core.tween(220),
         label = "sheet"
     )
+    // Pulled all the way down the sheet keeps only its handle: the content is not composed at all,
+    // so nothing of the sheet but the bar is left on the screen.
+    val atCollapsed = collapsedPx > 0f && settled >= collapsedPx - 1f
 
     Card(
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
@@ -553,8 +556,8 @@ private fun PlaceSheet(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("place-sheet")
-            .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-            .offset { IntOffset(0, settled.roundToInt()) }
+            .onSizeChanged { if (offsetPx == 0f) sheetHeightPx = it.height.toFloat() }
+            .offset { IntOffset(0, if (atCollapsed) 0 else settled.roundToInt()) }
             .pointerInput(collapsedPx) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -580,6 +583,7 @@ private fun PlaceSheet(
                         .background(com.pointtracker.online.ui.theme.Hairline, CircleShape)
                 )
             }
+            if (!atCollapsed) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -830,6 +834,7 @@ private fun PlaceSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            }
         }
     }
 }
